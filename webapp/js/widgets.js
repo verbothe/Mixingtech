@@ -1,0 +1,127 @@
+// widgets.js — utilidades de DOM e componentes reutilizáveis (fader, medidor).
+
+/** Cria elemento: el('div', {class:'x', onclick:fn}, [filhos|texto]) */
+export function el(tag, props = {}, children = []) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k === 'html') n.innerHTML = v;
+    else if (k.startsWith('on') && typeof v === 'function') n.addEventListener(k.slice(2), v);
+    else if (k === 'style' && typeof v === 'object') Object.assign(n.style, v);
+    else if (v !== null && v !== undefined) n.setAttribute(k, v);
+  }
+  const kids = Array.isArray(children) ? children : [children];
+  for (const c of kids) {
+    if (c === null || c === undefined) continue;
+    n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  }
+  return n;
+}
+
+export const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+
+/** Paleta de cores de canal (inspirada em consoles digitais; cores próprias). */
+export const CHANNEL_COLORS = [
+  '#6b7280', '#ef4444', '#22c55e', '#eab308', '#3b82f6', '#ec4899',
+  '#06b6d4', '#f1f5f9', '#b91c1c', '#15803d', '#a16207', '#1d4ed8',
+  '#be185d', '#0e7490', '#94a3b8',
+];
+export const colorFor = (i) => CHANNEL_COLORS[(i - 1 + CHANNEL_COLORS.length) % CHANNEL_COLORS.length];
+
+/**
+ * Fader com arraste (mouse e toque). Vertical por padrão.
+ * onInput(v in 0..1) é chamado durante o arraste.
+ */
+export class Fader {
+  constructor({ value = 0.75, vertical = true, onInput } = {}) {
+    this.value = value;
+    this.vertical = vertical;
+    this.onInput = onInput || (() => {});
+    this.track = el('div', { class: 'fader-track' });
+    this.fill = el('div', { class: 'fader-fill' });
+    this.thumb = el('div', { class: 'fader-thumb' });
+    this.track.append(this.fill, this.thumb);
+    this.el = el('div', { class: 'fader' + (vertical ? ' vertical' : ' horizontal') }, [this.track]);
+    this._bind();
+    this.set(value);
+  }
+
+  _bind() {
+    const move = (clientX, clientY) => {
+      const r = this.track.getBoundingClientRect();
+      let v;
+      if (this.vertical) v = 1 - (clientY - r.top) / r.height;
+      else v = (clientX - r.left) / r.width;
+      v = clamp(v);
+      this.set(v);
+      this.onInput(v);
+    };
+    const onDown = (e) => {
+      e.preventDefault();
+      this.el.classList.add('dragging');
+      const pt = e.touches ? e.touches[0] : e;
+      move(pt.clientX, pt.clientY);
+      const onMove = (ev) => { const p = ev.touches ? ev.touches[0] : ev; move(p.clientX, p.clientY); };
+      const onUp = () => {
+        this.el.classList.remove('dragging');
+        window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp);
+        window.removeEventListener('touchmove', onMove); window.removeEventListener('touchend', onUp);
+      };
+      window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+      window.addEventListener('touchmove', onMove, { passive: false }); window.addEventListener('touchend', onUp);
+    };
+    this.track.addEventListener('mousedown', onDown);
+    this.track.addEventListener('touchstart', onDown, { passive: false });
+    // duplo clique = volta a 0 dB (0.75)
+    this.track.addEventListener('dblclick', () => { this.set(0.75); this.onInput(0.75); });
+  }
+
+  /** Atualiza visual sem disparar onInput. */
+  set(v) {
+    this.value = clamp(v);
+    const pct = (this.value * 100).toFixed(2) + '%';
+    if (this.vertical) { this.fill.style.height = pct; this.thumb.style.bottom = pct; }
+    else { this.fill.style.width = pct; this.thumb.style.left = pct; }
+  }
+}
+
+/** Medidor de nível em canvas, com retenção de pico. */
+export class Meter {
+  constructor({ width = 8, height = 160, vertical = true } = {}) {
+    this.vertical = vertical;
+    this.canvas = el('canvas', { class: 'meter' });
+    this.dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    this.w = width; this.h = height;
+    this.canvas.width = width * this.dpr; this.canvas.height = height * this.dpr;
+    this.canvas.style.width = width + 'px'; this.canvas.style.height = height + 'px';
+    this.ctx = this.canvas.getContext('2d');
+    this.level = 0; this.peak = 0; this._peakT = 0;
+    this.el = this.canvas;
+  }
+
+  setLevel(v) {
+    this.level = clamp(v);
+    if (this.level > this.peak) { this.peak = this.level; this._peakT = performance.now(); }
+  }
+
+  draw() {
+    const { ctx, dpr } = this;
+    const W = this.w * dpr, H = this.h * dpr;
+    ctx.clearRect(0, 0, W, H);
+    // fundo
+    ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, 0, W, H);
+    // decaimento do pico
+    if (performance.now() - this._peakT > 900) this.peak = Math.max(this.level, this.peak - 0.01);
+    // gradiente verde->amarelo->vermelho
+    const grad = ctx.createLinearGradient(0, H, 0, 0);
+    grad.addColorStop(0, '#16a34a'); grad.addColorStop(0.7, '#22c55e');
+    grad.addColorStop(0.85, '#eab308'); grad.addColorStop(1, '#ef4444');
+    const lh = this.level * H;
+    ctx.fillStyle = grad; ctx.fillRect(0, H - lh, W, lh);
+    // linha de pico
+    const py = H - this.peak * H;
+    ctx.fillStyle = this.peak > 0.98 ? '#ef4444' : '#e2e8f0';
+    ctx.fillRect(0, py - dpr, W, 2 * dpr);
+  }
+}

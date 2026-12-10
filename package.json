@@ -1,0 +1,26 @@
+{
+  "name": "mix-monitor-xair",
+  "version": "1.0.0",
+  "description": "Controlador PWA para mesas Behringer X-Air (XR18/XR16/XR12): mixer do operador + monitor pessoal de in-ear, com modo offline/demo.",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node bridge/bridge.js",
+    "offline": "node bridge/bridge.js --offline",
+    "bridge": "node bridge/bridge.js",
+    "sim": "node sim/sim.js",
+    "test": "node --test",
+    "icons": "node scripts/make-icons.js",
+    "qa": "node scripts/qa-offline.js"
+  },
+  "bin": {
+    "mix-monitor": "bridge/bridge.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": ["behringer", "x-air", "xr18", "osc", "mixer", "pwa", "in-ear", "monitor"],
+  "license": "MIT",
+  "private": true,
+  "devDependencies": {},
+  "dependencies": {}
+}

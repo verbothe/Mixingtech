@@ -1,0 +1,251 @@
+'use strict';
+/**
+ * Ponte X-Air: liga os navegadores (PWA) à mesa real.
+ *
+ *   Navegador  ──WebSocket(JSON)──►  PONTE  ──UDP/OSC──►  Mesa X-Air
+ *
+ * Também serve os arquivos estáticos do PWA (pasta webapp/) por HTTP, para que
+ * qualquer celular na mesma rede acesse pelo navegador.
+ *
+ * Sem dependências externas (usa só módulos nativos do Node + ws-server.js).
+ *
+ * Uso:
+ *   node bridge/bridge.js --mixer 192.168.0.10         (mesa real)
+ *   node bridge/bridge.js --offline                    (sobe simulador junto)
+ *   node bridge/bridge.js --offline --port 8080
+ *
+ * Protocolo navegador -> ponte (JSON):
+ *   { "t":"hello" }
+ *   { "t":"osc", "address":"/ch/01/mix/fader", "args":[{"f":0.5}] }
+ *   { "t":"query", "address":"/ch/01/mix/fader" }
+ *   { "t":"discover" }
+ * Protocolo ponte -> navegador (JSON):
+ *   { "t":"status", "connected":true, "model":"XR18", "mixer":"192.168.0.10" }
+ *   { "t":"osc", "address":"...", "args":[...] }
+ *   { "t":"meters", "address":"/meters/0", "values":[0.1, 0.4, ...] }
+ */
+
+const http = require('http');
+const dgram = require('dgram');
+const fs = require('fs');
+const path = require('path');
+const osc = require('../shared/osc');
+const ws = require('./ws-server');
+
+const WEBAPP_DIR = path.join(__dirname, '..', 'webapp');
+const XREMOTE_INTERVAL_MS = 8000;
+const SEND_THROTTLE_MS = 20; // ~50 msg/s por endereço
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+};
+
+function parseArgs(argv) {
+  const out = { port: 8080, mixer: null, mixerPort: 10024, offline: false };
+  for (let i = 2; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--port') out.port = parseInt(argv[++i], 10);
+    else if (a === '--mixer') out.mixer = argv[++i];
+    else if (a === '--mixer-port') out.mixerPort = parseInt(argv[++i], 10);
+    else if (a === '--offline') out.offline = true;
+  }
+  return out;
+}
+
+class Bridge {
+  constructor(opts) {
+    this.opts = opts;
+    this.mixerIp = opts.mixer;
+    this.mixerPort = opts.mixerPort;
+    this.model = null;
+    this.connected = false;
+    this.udp = dgram.createSocket('udp4');
+    this._lastSend = new Map(); // throttle por endereço
+    this._pending = new Map();
+  }
+
+  async start() {
+    // Modo offline: sobe o simulador interno e aponta para ele.
+    if (this.opts.offline) {
+      const { XAirSimulator } = require('../sim/sim');
+      this.sim = new XAirSimulator({ port: 10024, host: '127.0.0.1' });
+      await this.sim.start();
+      this.mixerIp = '127.0.0.1';
+      this.mixerPort = 10024;
+      console.log('[bridge] MODO OFFLINE: simulador interno ligado.');
+    }
+
+    await new Promise((r) => this.udp.bind(0, () => { try { this.udp.setBroadcast(true); } catch (_) {} r(); }));
+    this.udp.on('message', (msg, rinfo) => this._onUdp(msg, rinfo));
+
+    // HTTP estático + WebSocket
+    this.http = http.createServer((req, res) => this._serveStatic(req, res));
+    this.wss = ws.attach(this.http, (conn) => this._onWsConnection(conn));
+    await new Promise((r) => this.http.listen(this.opts.port, r));
+
+    // Keep-alive /xremote enquanto houver cliente
+    this._keepAlive = setInterval(() => this._renew(), XREMOTE_INTERVAL_MS);
+
+    if (this.mixerIp) this._renew(); // já tenta assinar
+    else this._discover(); // procura mesa na rede
+
+    this._banner();
+  }
+
+  stop() {
+    clearInterval(this._keepAlive);
+    try { this.http.close(); } catch (_) {}
+    try { this.udp.close(); } catch (_) {}
+    if (this.sim) this.sim.stop();
+  }
+
+  _banner() {
+    const ips = this._localIps();
+    console.log('\n=============================================================');
+    console.log(' PONTE X-AIR no ar');
+    console.log(` Abra o PWA em:   http://localhost:${this.opts.port}`);
+    for (const ip of ips) console.log(`   na rede:       http://${ip}:${this.opts.port}  (use este no celular)`);
+    console.log(` Mesa alvo:       ${this.mixerIp || '(procurando...)'}:${this.mixerPort}`);
+    console.log('=============================================================\n');
+  }
+
+  // ---- UDP / OSC --------------------------------------------------------
+  _sendOsc(address, args) {
+    if (!this.mixerIp) return;
+    this.udp.send(osc.encode(address, args || []), this.mixerPort, this.mixerIp);
+  }
+
+  _renew() {
+    if (!this.mixerIp) return;
+    if (this.wss && this.wss.size === 0) return; // sem clientes, não incomoda a mesa
+    this._sendOsc('/xremote', []);
+    // pedido de meters (best-effort; sintaxe confirmada na mesa real)
+    this._sendOsc('/meters', [{ s: '/meters/0' }]);
+  }
+
+  _discover() {
+    // broadcast /xinfo para achar a mesa
+    const buf = osc.encode('/xinfo', []);
+    const bcasts = ['255.255.255.255', '192.168.0.255', '192.168.1.255', '10.0.0.255'];
+    for (const b of bcasts) { try { this.udp.send(buf, this.mixerPort, b); } catch (_) {} }
+  }
+
+  _onUdp(msg, rinfo) {
+    let p;
+    try { p = osc.decode(msg); } catch (_) { return; }
+
+    // resposta de identidade -> fixa o IP da mesa
+    if (p.address === '/xinfo' || p.address === '/status') {
+      this.mixerIp = this.mixerIp || rinfo.address;
+      this.model = p.args[2] || p.args[1] || this.model;
+      this.connected = true;
+      this._renew();
+      this._broadcastStatus();
+      return;
+    }
+
+    // meters -> decodifica o blob em valores 0..1
+    if (p.address.startsWith('/meters')) {
+      const values = this._decodeMeters(p.args[0]);
+      if (values) this.wss.broadcast(JSON.stringify({ t: 'meters', address: p.address, values }));
+      return;
+    }
+
+    // qualquer outro: repassa como atualização de estado
+    this.connected = true;
+    this.wss.broadcast(JSON.stringify({ t: 'osc', address: p.address, args: p.args }));
+  }
+
+  _decodeMeters(blob) {
+    if (!Buffer.isBuffer(blob) || blob.length < 4) return null;
+    const count = blob.readInt32LE(0);
+    const out = [];
+    for (let i = 0; i < count && 4 + i * 2 + 2 <= blob.length; i++) {
+      out.push(blob.readInt16LE(4 + i * 2) / 32767);
+    }
+    return out;
+  }
+
+  // ---- WebSocket --------------------------------------------------------
+  _onWsConnection(conn) {
+    conn.on('message', (str) => {
+      let m; try { m = JSON.parse(str); } catch (_) { return; }
+      if (m.t === 'hello') { this._renew(); this._sendOsc('/xinfo', []); conn.send(JSON.stringify(this._status())); return; }
+      if (m.t === 'discover') { this._discover(); this._sendOsc('/xinfo', []); return; }
+      if (m.t === 'query') { this._sendOsc(m.address, []); return; }
+      if (m.t === 'osc') { this._throttledSend(m.address, m.args || []); return; }
+    });
+    // ao conectar, manda status e tenta garantir assinatura
+    conn.send(JSON.stringify(this._status()));
+    this._renew();
+  }
+
+  _status() { return { t: 'status', connected: this.connected, model: this.model, mixer: this.mixerIp, offline: !!this.opts.offline }; }
+  _broadcastStatus() { if (this.wss) this.wss.broadcast(JSON.stringify(this._status())); }
+
+  /** Coalescência: no máximo 1 envio por endereço a cada SEND_THROTTLE_MS. */
+  _throttledSend(address, args) {
+    const now = Date.now();
+    const last = this._lastSend.get(address) || 0;
+    if (now - last >= SEND_THROTTLE_MS) {
+      this._lastSend.set(address, now);
+      this._sendOsc(address, args);
+      const pend = this._pending.get(address);
+      if (pend) { clearTimeout(pend.timer); this._pending.delete(address); }
+    } else {
+      const existing = this._pending.get(address);
+      if (existing) clearTimeout(existing.timer);
+      const delay = SEND_THROTTLE_MS - (now - last);
+      const timer = setTimeout(() => {
+        this._lastSend.set(address, Date.now());
+        this._sendOsc(address, this._pending.get(address).args);
+        this._pending.delete(address);
+      }, delay);
+      this._pending.set(address, { args, timer });
+    }
+  }
+
+  // ---- HTTP estático ----------------------------------------------------
+  _serveStatic(req, res) {
+    let urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+    if (urlPath === '/') urlPath = '/index.html';
+    const filePath = path.join(WEBAPP_DIR, path.normalize(urlPath));
+    // impede sair da pasta webapp
+    if (!filePath.startsWith(WEBAPP_DIR)) { res.writeHead(403); res.end('403'); return; }
+    fs.readFile(filePath, (err, data) => {
+      if (err) {
+        // fallback SPA -> index.html
+        fs.readFile(path.join(WEBAPP_DIR, 'index.html'), (e2, idx) => {
+          if (e2) { res.writeHead(404); res.end('404'); return; }
+          res.writeHead(200, { 'Content-Type': MIME['.html'] }); res.end(idx);
+        });
+        return;
+      }
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+      res.end(data);
+    });
+  }
+
+  _localIps() {
+    const os = require('os');
+    const out = [];
+    const ifaces = os.networkInterfaces();
+    for (const name of Object.keys(ifaces)) {
+      for (const ni of ifaces[name]) if (ni.family === 'IPv4' && !ni.internal) out.push(ni.address);
+    }
+    return out.length ? out : ['127.0.0.1'];
+  }
+}
+
+module.exports = { Bridge };
+
+if (require.main === module) {
+  const opts = parseArgs(process.argv);
+  const bridge = new Bridge(opts);
+  bridge.start().catch((e) => { console.error('[bridge] falhou:', e); process.exit(1); });
+  process.on('SIGINT', () => { console.log('\n[bridge] encerrando'); bridge.stop(); process.exit(0); });
+}
