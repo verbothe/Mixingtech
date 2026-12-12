@@ -163,19 +163,16 @@ export class MixerView {
     this.stripsEl = el('div', { class: 'mixer-strips' });
     this.el = el('div', { class: 'mixer' }, [this.mixTop, this.railEl, this.stripsEl]);
 
-    // orientação: retrato = faders verticais (console) · paisagem = linhas
-    this.mq = window.matchMedia('(orientation: portrait)');
-    this.orient = this.mq.matches ? 'v' : 'h';
-    this._onMq = () => { const o = this.mq.matches ? 'v' : 'h'; if (o !== this.orient) { this.orient = o; this.render(); } };
-    if (this.mq.addEventListener) this.mq.addEventListener('change', this._onMq);
-    else if (this.mq.addListener) this.mq.addListener(this._onMq);
+    // layout de console (faders VERTICAIS) em qualquer orientação; na
+    // paisagem cabem mais tiras lado a lado. (igual ao AX Control)
+    this.orient = 'v';
 
     this.state.subscribeAny((address) => this._onChange(address));
     this.render();
   }
 
   _curGroup() { return this.groups.find((g) => g.key === this.group); }
-  _recalc() { const o = this.mq && this.mq.matches ? 'v' : 'h'; if (o !== this.orient) { this.orient = o; this.render(); } }
+  _recalc() { /* layout vertical fixo; nada a recalcular ao girar */ }
 
   setStatus(ok, text) {
     const t = text || (ok ? 'Conectado' : 'procurando…');
