@@ -11,7 +11,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
 button{font-family:inherit;cursor:pointer}
 
 /* ---------- Tela de conexão ---------- */
-.screen.connect{max-width:560px;margin:0 auto;padding:40px 18px;display:flex;flex-direction:column;gap:16px}
+.screen.connect{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:16px;
+  padding:calc(40px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right))
+          calc(24px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
 .logo{font-size:30px;font-weight:800;letter-spacing:2px;color:#fff;text-align:center}
 .subtitle{color:var(--muted);text-align:center;margin-top:-10px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
@@ -28,8 +30,10 @@ button{font-family:inherit;cursor:pointer}
 
 /* ---------- Topbar ---------- */
 .app-shell{display:flex;flex-direction:column}
-.topbar{display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--bg2);
-  border-bottom:1px solid var(--line);flex-wrap:wrap}
+.topbar{display:flex;align-items:center;gap:12px;background:var(--bg2);
+  border-bottom:1px solid var(--line);flex-wrap:wrap;
+  padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+          8px calc(12px + env(safe-area-inset-left))}
 .brand{font-weight:800;letter-spacing:1px;color:#fff}
 .tabs{display:flex;gap:4px;background:var(--panel);border-radius:8px;padding:3px}
 .tab{background:transparent;border:none;color:var(--muted);padding:7px 14px;border-radius:6px;font-size:14px}
@@ -126,4 +130,21 @@ button{font-family:inherit;cursor:pointer}
   .detail{border-left:none;border-top:1px solid var(--line)}
   .inst-name{width:84px}
   .my-volume{width:96px}
+
+  /* Barra de cima reorganizada: marca + status em cima, abas numa linha própria */
+  .topbar{gap:8px 10px}
+  .brand{font-size:15px;order:1}
+  .status{order:2;margin-left:auto}
+  .actions{order:3}
+  .tabs{order:4;width:100%;justify-content:stretch}
+  .tab{flex:1;text-align:center;padding:10px 0;font-size:15px}
+
+  /* campos de conexão empilhados no celular */
+  .screen.connect .row{flex-direction:column}
+
+  /* respeita a borda inferior (home indicator) nas telas roláveis */
+  .detail{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .mix-list{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  .bus-selector{padding-left:calc(12px + env(safe-area-inset-left));
+                padding-right:calc(12px + env(safe-area-inset-right))}
 }

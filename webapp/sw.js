@@ -1,7 +1,7 @@
 /* sw.js — service worker: cache do "shell" para instalar como PWA e abrir
    offline. Estratégia: cache-first para os arquivos do app; a comunicação com
    a mesa é via WebSocket (não passa por cache). */
-const CACHE = 'mixmonitor-v1';
+const CACHE = 'mixmonitor-v2';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
   './css/styles.css',
