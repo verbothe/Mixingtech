@@ -30,16 +30,14 @@ class Strip {
     this.fader = new Fader({ vertical: false, onInput: (v) => this.source.send(`${this.prefix}/mix/fader`, [{ f: v }]) });
     const hcls = { ch: '', bus: 'h-gold', fx: 'h-purple', dca: 'h-green', lr: 'h-red' }[kind];
     if (hcls) this.fader.el.classList.add(hcls);
-    this.meter = new Meter({ width: 300, height: 10, vertical: false });
+    this.meter = new Meter({ width: 300, height: 8, vertical: false });
     this.clipEl = el('div', { class: 'chx-clip' }, [el('span', { class: 'box' })]);
     const scale = el('div', { class: 'chx-scale' }, SCALE.map((t) => el('span', {}, t)));
 
-    const meterWrap = el('div', { class: 'chx-meter-wrap' }, [
-      this.clipEl,
-      el('div', { class: 'chx-meter' }, [this.meter.canvas, scale]),
-    ]);
+    // escala (linha própria) · medidor · fader — igual ao AX Control
     const stack = el('div', { class: 'chx-stack' }, [
-      meterWrap,
+      scale,
+      el('div', { class: 'chx-meter-wrap' }, [this.clipEl, el('div', { class: 'chx-meter' }, [this.meter.canvas])]),
       el('div', { class: 'chx-fader-wrap' }, [this.fader.el]),
     ]);
 
@@ -50,7 +48,7 @@ class Strip {
     this.foot = el('div', { class: 'chx-foot' }, [el('div', { class: 'fin' }, finKids)]);
 
     this.el = el('div', { class: 'chx ' + kind + (this.pairLabel ? ' linked' : '') }, [
-      el('div', { class: 'chx-ms' }, [this.soloBtn, this.muteBtn]),
+      el('div', { class: 'chx-ms' }, [this.muteBtn, this.soloBtn]),
       stack, this.dbEl, this.foot,
     ]);
     // abre a tela de canal tocando no rótulo (não no fader), como no modelo

@@ -7,7 +7,7 @@ import { MonitorView } from './ui-monitor.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v10 · 2026-12-12';
+export const APP_VERSION = 'v11 · 2026-12-12';
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
@@ -91,26 +91,24 @@ class App {
 
   /* ---------------- Login (quem é quem) ---------------- */
   _showRole() {
-    const opCard = el('button', { class: 'list-card role', onclick: () => this._enter('operator') }, [
-      el('div', { class: 'ic-badge op' }, '🎛'),
-      el('div', { class: 'lc-txt' }, [
-        el('b', {}, 'Operador'),
-        el('span', {}, 'Acesso total: mixer, EQ, gate, compressor, RTA e todos os canais.'),
-      ]),
-      el('div', { class: 'chev' }, '›'),
+    const li = (t) => el('li', {}, [el('span', { class: 'ck' }, '✓'), el('span', {}, t)]);
+    const card = (cls, ic, title, sub, items, link, onClick) => el('button', { class: 'role-card ' + cls, onclick: onClick }, [
+      el('div', { class: 'rc-ic ' + cls }, ic),
+      el('div', { class: 'rc-title' }, title),
+      el('div', { class: 'rc-sub' }, sub),
+      el('ul', { class: 'rc-list' }, items.map(li)),
+      el('div', { class: 'rc-link' }, link + ' ›'),
     ]);
-    const monCard = el('button', { class: 'list-card role', onclick: () => this._showBusPicker() }, [
-      el('div', { class: 'ic-badge mon' }, '🎧'),
-      el('div', { class: 'lc-txt' }, [
-        el('b', {}, 'Músico / Monitor'),
-        el('span', {}, 'Controle apenas o seu fone (retorno in-ear).'),
-      ]),
-      el('div', { class: 'chev' }, '›'),
-    ]);
+    const opCard = card('op', '🎛', 'Modo Operador', 'Para quem opera a mesa.',
+      ['O mixer completo da mesa', 'EQ, gate e compressor por canal', 'RTA e todos os auxiliares'],
+      'Entrar como operador', () => this._enter('operator'));
+    const monCard = card('mon', '🎧', 'Modo Músico', 'Para quem toca e quer o próprio retorno.',
+      ['Sem conta: escolha o seu fone', 'Monte a sua própria mix', 'Controla apenas o seu retorno'],
+      'Entrar como músico', () => this._showBusPicker());
     const screen = el('div', { class: 'screen connect' }, [
       axLogo(),
       el('div', { class: 'hello' }, 'Quem é você?'),
-      el('div', { class: 'hello-sub' }, 'Escolha o seu acesso.'),
+      el('div', { class: 'hello-sub' }, 'Escolha o seu acesso. Dá para trocar depois.'),
       opCard, monCard,
       el('button', { class: 'linkbtn', onclick: () => this._showConnect() }, '‹ Voltar'),
       el('div', { class: 'build-tag' }, APP_VERSION),

@@ -48,10 +48,20 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .list-card .lc-txt b{display:block;font-size:15px}
 .list-card .lc-txt span{color:var(--muted);font-size:13px}
 .list-card .chev{color:var(--muted);font-size:20px}
-.list-card.role{padding:18px 16px}
-.list-card.role .ic-badge{width:46px;height:46px;font-size:24px}
-.ic-badge.op{background:rgba(40,180,230,.18);color:#28b4e6}
-.ic-badge.mon{background:rgba(150,110,240,.18);color:#a78bfa}
+.role-card{display:block;text-align:left;width:100%;background:var(--panel);
+  border:1px solid var(--line);border-radius:16px;padding:18px 18px 16px;cursor:pointer}
+.role-card:active{background:var(--panel2)}
+.role-card .rc-ic{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:24px;margin-bottom:12px}
+.rc-ic.op{background:rgba(40,180,230,.16)}
+.rc-ic.mon{background:rgba(150,110,240,.16)}
+.role-card .rc-title{font-size:20px;font-weight:800;color:#fff}
+.role-card .rc-sub{color:var(--muted);font-size:14px;margin-top:2px}
+.role-card .rc-list{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.role-card .rc-list li{display:flex;align-items:center;gap:9px;color:var(--txt);font-size:14px}
+.role-card .rc-list .ck{color:var(--cyan);font-weight:800;font-size:13px}
+.role-card .rc-link{color:var(--cyan);font-weight:700;font-size:15px;margin-top:14px}
+.role-card.mon .rc-link{color:#a78bfa}
+.role-card.mon .rc-list .ck{color:#a78bfa}
 .linkbtn{background:none;border:0;color:var(--muted);font-size:14px;padding:8px;align-self:center;cursor:pointer}
 .linkbtn:active{color:#fff}
 /* seleção de fone (login do músico) */
@@ -118,32 +128,32 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
   padding-bottom:env(safe-area-inset-bottom)}
 
 /* uma tira = uma LINHA */
-.chx{flex:none;background:var(--bg2);display:flex;align-items:stretch;min-height:86px}
+.chx{flex:none;background:var(--bg2);display:flex;align-items:stretch;min-height:78px;
+  border-bottom:1px solid var(--line)}
 .chx.selected{outline:1.5px solid var(--cyan);outline-offset:-1.5px}
-.chx-ms{flex:none;width:46px;display:flex;flex-direction:column;gap:5px;padding:9px 6px}
+.chx-ms{flex:none;width:40px;display:flex;flex-direction:column;gap:5px;padding:12px 5px}
 .msbtn{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line2);color:var(--muted);
   border-radius:7px;padding:0;font-size:12px;font-weight:700}
 .msbtn.mute.on{background:var(--red);border-color:var(--red);color:#fff}
 .msbtn.solo.on{background:var(--gold);border-color:var(--gold);color:#2a2000}
 
-.chx-stack{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:10px 6px 10px 2px}
-.chx-meter-wrap{display:flex;align-items:center;gap:6px;height:14px}
+.chx-stack{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:10px 8px 10px 4px}
+/* escala em linha própria, acima do medidor (não sobre o verde) */
+.chx-scale{display:flex;justify-content:space-between;align-items:center;padding:0 2px 0 20px;pointer-events:none}
+.chx-scale span{font-size:7.5px;color:rgba(230,238,245,.42);line-height:1;font-variant-numeric:tabular-nums}
+.chx-meter-wrap{display:flex;align-items:center;gap:6px;height:8px}
 .chx-clip{flex:none;display:flex;align-items:center}
 .chx-clip .box{width:12px;height:7px;border-radius:2px;background:#2a1414}
 .chx-clip.on .box{background:var(--red)}
-.chx-meter{position:relative;flex:1;min-width:0;height:11px}
-.chx-meter canvas{width:100%!important;height:11px!important;border-radius:2px;display:block}
-.chx-scale{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;
-  padding:0 3px;pointer-events:none}
-.chx-scale span{font-size:7.5px;color:rgba(230,238,245,.6);line-height:1;text-shadow:0 1px 1px rgba(0,0,0,.8)}
+.chx-meter{position:relative;flex:1;min-width:0;height:8px}
+.chx-meter canvas{width:100%!important;height:8px!important;border-radius:2px;display:block}
 .chx-fader-wrap{height:26px}
 .chx-fader-wrap .fader.horizontal{width:100%;height:26px}
 
-.chx-db{flex:none;width:28px;display:flex;align-items:center;justify-content:center;
-  writing-mode:vertical-rl;transform:rotate(180deg);
+.chx-db{flex:none;width:52px;display:flex;align-items:center;justify-content:flex-end;padding-right:6px;
   font-size:12px;font-variant-numeric:tabular-nums;color:var(--txt);white-space:nowrap}
-.chx-foot{flex:none;width:62px;display:flex;align-items:center;justify-content:center;
-  border-left:3px solid var(--line2);background:#eef2f6;color:#0a0d12}
+.chx-foot{flex:none;width:58px;display:flex;align-items:center;justify-content:center;
+  border-left:4px solid var(--line2);background:#eef2f6;color:#0a0d12}
 .chx-foot .fin{writing-mode:vertical-rl;transform:rotate(180deg);display:flex;gap:5px;align-items:center}
 .chx-foot .chx-type{font-size:9.5px;color:#5a6472;line-height:1;white-space:nowrap}
 .chx-foot .chx-name{font-size:13px;font-weight:800;white-space:nowrap;line-height:1;color:#0a0d12}
@@ -179,7 +189,7 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
   background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.26) 0 1px,transparent 1px 3px),
     linear-gradient(180deg,#eef2f6,#9aa6b4)}
 .fader.vertical .fader-thumb{left:50%;width:28px;height:22px;transform:translate(-50%,11px)}
-.fader.horizontal .fader-thumb{top:50%;height:22px;width:20px;transform:translate(-10px,-50%);
+.fader.horizontal .fader-thumb{top:50%;height:24px;width:38px;transform:translate(-19px,-50%);
   background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.26) 0 1px,transparent 1px 3px),
     linear-gradient(180deg,#eef2f6,#9aa6b4)}
 /* cores de pegador por grupo (vertical) */
@@ -332,6 +342,11 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 @media (orientation:landscape) and (min-width:720px){
   .view-host{max-width:none}
   .mixer-strips{padding-left:14px;padding-right:14px}
+  /* trilho curto em paisagem: compacta para os rótulos não se sobreporem */
+  .mix-rail{gap:3px;overflow:hidden}
+  .rail-status{font-size:10px}
+  .rail-tabs{gap:0}
+  .rail-tab{padding:3px 0;font-size:12px}
 }
 
 /* selo de versão */
