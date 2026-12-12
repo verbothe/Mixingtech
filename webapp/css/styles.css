@@ -156,9 +156,29 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .mix-tab.active{color:var(--cyan)}
 .mix-tab.active::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:2px;background:var(--cyan)}
 .mix-tab.plus{color:var(--muted2);font-size:18px;font-weight:600;padding:6px 12px}
-/* paisagem: cabeçalho numa linha só (logo · abas · status · engrenagem) */
+
+/* ---- barra de MUTE GROUPS ---- */
+.mute-groups{display:flex;align-items:center;gap:6px;padding:4px 14px 8px}
+.mg-cap{font-size:10px;font-weight:800;letter-spacing:1px;color:var(--muted2);margin-right:2px}
+.mg-btn{flex:none;min-width:40px;height:26px;border-radius:7px;background:var(--panel);
+  border:1px solid var(--line2);color:var(--muted);font-weight:800;font-size:12px}
+.mg-btn.on{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 0 0 2px rgba(239,68,68,.25)}
+
+/* ---- banner do DCA Spill ---- */
+.spill-banner{flex:none;display:flex;align-items:center;gap:10px;padding:8px 14px;
+  background:rgba(53,201,74,.14);border-bottom:1px solid var(--line)}
+.sb-tag{font-size:11px;font-weight:800;color:#06351a;background:var(--green);border-radius:5px;padding:2px 7px}
+.sb-name{font-size:14px;font-weight:800;color:#fff}
+.sb-exit{margin-left:auto;font-size:12px;font-weight:700;color:var(--muted);
+  background:var(--panel);border:1px solid var(--line2);border-radius:7px;padding:6px 12px}
+
+/* canal silenciado por um Mute Group ativo: tira esmaecida */
+.vstrip.mg-muted,.chx.mg-muted{opacity:.5}
+.vstrip-foot.spillable,.chx-foot.spillable{cursor:pointer}
+
+/* paisagem: cabeçalho numa linha só (logo · abas · status · engrenagem · mutes) */
 @media (orientation:landscape){
-  .mix-top{display:flex;align-items:center;gap:12px;padding:6px 14px}
+  .mix-top{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:6px 14px}
   .mix-top .mt-head{display:contents}
   .mt-logo{order:0}
   .mt-title{order:1}
@@ -166,6 +186,9 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
   .mt-status{order:3;margin-left:auto}
   .mt-ico{order:4}
   .mt-gear{order:5}
+  .mute-groups{order:6;padding:0;gap:5px}
+  .mute-groups .mg-cap{display:none}
+  .mute-groups .mg-btn{min-width:32px;height:24px}
 }
 
 /* ---- tira vertical (RETRATO, estilo console) ---- */

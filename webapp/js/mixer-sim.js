@@ -14,6 +14,13 @@ export class MixerSim {
     for (let c = 1; c <= CHANNELS; c++) {
       this.state[`/ch/${pad2(c)}/config/name`].value = DEMO_NAMES[c - 1] || `Canal ${c}`;
     }
+    // pertencimentos de DEMO (bitmask: bit0=DCA/MG1 .. bit3=4)
+    // DCA 1 Bateria=1..6 · DCA 2 Banda=7..10 · DCA 3 Vozes=11..13 · DCA 4 Efeitos=14..16
+    const DCA_MEMBERS = [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10], [11, 12, 13], [14, 15, 16]];
+    DCA_MEMBERS.forEach((chs, d) => chs.forEach((c) => { this.state[`/ch/${pad2(c)}/grp/dca`].value |= (1 << d); }));
+    // Mute Group 1 = Playback+Click (15,16) · MG 2 = Coro+Sax (13,14)
+    const MG_MEMBERS = [[15, 16], [13, 14]];
+    MG_MEMBERS.forEach((chs, g) => chs.forEach((c) => { this.state[`/ch/${pad2(c)}/grp/mute`].value |= (1 << g); }));
     this.listeners = { osc: [], meters: [], rta: [], status: [] };
     this._freqs = bandFreqs(RTA_BANDS);
     this._t = 0;
@@ -117,6 +124,16 @@ export class MixerSim {
 
   _val(address, def = 0) { return this.state[address] ? this.state[address].value : def; }
 
+  /** Canal "ligado" de fato: respeitando o mute próprio E os Mute Groups ativos. */
+  _chEffOn(c) {
+    if (!this._val(`/ch/${pad2(c)}/mix/on`, 1)) return 0;
+    const memb = this._val(`/ch/${pad2(c)}/grp/mute`, 0);
+    for (let g = 1; g <= 4; g++) {
+      if ((memb & (1 << (g - 1))) && this._val(`/config/mute/${g}`, 0)) return 0;
+    }
+    return 1;
+  }
+
   _tickMeters() {
     this._t += 0.033;
     const t = this._t;
@@ -125,7 +142,7 @@ export class MixerSim {
     const ch = [];
     for (let c = 1; c <= CHANNELS; c++) {
       const fader = this._val(`/ch/${pad2(c)}/mix/fader`, 0.5);
-      const on = this._val(`/ch/${pad2(c)}/mix/on`, 1);
+      const on = this._chEffOn(c);
       const base = fader * (on ? 1 : 0.03);
       const env = 0.5 + 0.5 * Math.sin(t * (1.3 + c * 0.17) + c) * Math.abs(Math.sin(t * 0.5 + c));
       const lvl = Math.max(0, Math.min(1, base * (0.25 + 0.75 * env)));

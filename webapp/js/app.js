@@ -7,7 +7,7 @@ import { MonitorView } from './ui-monitor.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v15 · 2026-12-12';
+export const APP_VERSION = 'v16 · 2026-12-12';
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {

@@ -69,6 +69,9 @@ export function defaultState() {
       set(`${ch}/mix/${pad2(n)}/on`, 'i', 1);
       set(`${ch}/mix/${pad2(n)}/tap`, 'i', 4); // 4 = POST (padrão)
     }
+    // Pertencimento a grupos (bitmask de 4 bits: bit0=1 .. bit3=4)
+    set(`${ch}/grp/dca`, 'i', 0);   // em quais DCAs este canal está
+    set(`${ch}/grp/mute`, 'i', 0);  // em quais Mute Groups este canal está
   }
 
   // Buses (monitores)
@@ -101,6 +104,9 @@ export function defaultState() {
   set('/lr/mix/fader', 'f', 0.75);
   set('/lr/mix/on', 'i', 1);
   set('/lr/config/name', 's', 'Main LR');
+
+  // Mute Groups (4 masters): /config/mute/N — 1 = grupo ativo (silenciando)
+  for (let g = 1; g <= 4; g++) set(`/config/mute/${g}`, 'i', 0);
 
   // Config / links
   for (let i = 1; i < CHANNELS; i += 2) set(`/config/chlink/${i}-${i + 1}`, 'i', 0);

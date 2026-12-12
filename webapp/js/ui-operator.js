@@ -20,6 +20,7 @@ class Strip {
     this.kind = kind; this.index = index; this.state = state; this.source = source;
     this.pairLabel = opts.pairLabel || null;
     this.orient = opts.orient || 'h';
+    this.activeMutes = 0; // bitmask dos Mute Groups ligados (vem da MixerView)
     this.prefix = kind === 'ch' ? `/ch/${pad2(index)}`
       : kind === 'bus' ? `/bus/${pad2(index)}`
       : kind === 'fx' ? `/fxsend/${pad2(index)}`
@@ -112,8 +113,14 @@ class Strip {
     if (this.kind === 'lr') { this.foot.style.background = 'var(--red)'; edge('var(--red)'); this.foot.classList.add('dark'); }
     else if (this.kind === 'dca') { this.foot.style.background = 'var(--green)'; edge('var(--green)'); }
     else { this.foot.style.background = '#eef2f6'; edge(this.pairLabel ? 'var(--orange)' : colorFor(s.get(`${this.prefix}/config/color`, this.index))); }
-    this.muteBtn.classList.toggle('on', !on);
+    // mute efetivo: mute próprio OU pertence a um Mute Group ativo
+    const memb = this.kind === 'ch' ? s.get(`${this.prefix}/grp/mute`, 0) : 0;
+    const mgMuted = !!(memb & this.activeMutes);
+    this.muteBtn.classList.toggle('on', !on || mgMuted);
+    this.muteBtn.classList.toggle('bymg', mgMuted && !!on); // mutado só pelo grupo
+    this.el.classList.toggle('mg-muted', mgMuted);
   }
+  setActiveMutes(mask) { this.activeMutes = mask; this.update(); }
   setMeter(v) {
     this.meter.setLevel(v);
     this.clipEl.classList.toggle('on', v > 0.97);
@@ -127,6 +134,8 @@ export class MixerView {
     this.onConfig = onConfig || (() => {}); this.onMonitor = onMonitor || (() => {});
     this.group = 'ch'; this.selected = null;
     this.visible = [];
+    this.muteActive = 0;   // bitmask dos Mute Groups ligados
+    this.spillDca = null;  // DCA em "spill" (mostrando só seus canais)
 
     this.groups = [
       { key: 'ch', label: 'CH', kind: 'ch', count: CHANNELS },
@@ -159,13 +168,27 @@ export class MixerView {
       return g._topTab;
     }));
     this.topTabsEl.append(el('button', { class: 'mix-tab plus', onclick: () => {} }, '+'));
+
+    // ---- barra de MUTE GROUPS (sempre visível, igual aos consoles) ----
+    this.mgBtns = [];
+    const mgKids = [el('span', { class: 'mg-cap' }, 'MUTES')];
+    for (let gi = 1; gi <= 4; gi++) {
+      const b = el('button', { class: 'mg-btn', title: `Mute Group ${gi}`, onclick: () => this._toggleMute(gi) }, String(gi));
+      this.mgBtns.push(b); mgKids.push(b);
+    }
+    this.muteBar = el('div', { class: 'mute-groups' }, mgKids);
+
     this.mixTop = el('div', { class: 'mix-top' }, [
       el('div', { class: 'mt-head' }, [topLogo, el('div', { class: 'mt-title' }, 'AX·Mix'), this.topStatus, topMon, topGear]),
       this.topTabsEl,
+      this.muteBar,
     ]);
 
+    // banner do DCA Spill (fica entre o cabeçalho e as tiras)
+    this.spillBar = el('div', { class: 'spill-banner', style: { display: 'none' } });
+
     this.stripsEl = el('div', { class: 'mixer-strips' });
-    this.el = el('div', { class: 'mixer' }, [this.mixTop, this.railEl, this.stripsEl]);
+    this.el = el('div', { class: 'mixer' }, [this.mixTop, this.railEl, this.spillBar, this.stripsEl]);
 
     // layout de console (faders VERTICAIS) em qualquer orientação; na
     // paisagem cabem mais tiras lado a lado. (igual ao AX Control)
@@ -178,6 +201,37 @@ export class MixerView {
   _curGroup() { return this.groups.find((g) => g.key === this.group); }
   _recalc() { /* layout vertical fixo; nada a recalcular ao girar */ }
 
+  // ---- Mute Groups ----
+  _toggleMute(g) {
+    const on = this.state.get(`/config/mute/${g}`, 0);
+    this.source.send(`/config/mute/${g}`, [{ i: on ? 0 : 1 }]);
+  }
+  _refreshMuteBar() {
+    let mask = 0;
+    for (let g = 1; g <= 4; g++) {
+      const on = !!this.state.get(`/config/mute/${g}`, 0);
+      if (on) mask |= (1 << (g - 1));
+      this.mgBtns[g - 1].classList.toggle('on', on);
+    }
+    this.muteActive = mask;
+  }
+
+  // ---- DCA Spill (toca no DCA e vê só os canais dele) ----
+  spill(d) { this.spillDca = d; this.render(); }
+  exitSpill() { this.spillDca = null; this.render(); }
+  _updateSpillBar() {
+    if (this.spillDca == null) { this.spillBar.style.display = 'none'; this.spillBar.innerHTML = ''; return; }
+    const d = this.spillDca;
+    const name = this.state.get(`/dca/${d}/config/name`, `DCA ${d}`);
+    this.spillBar.style.display = '';
+    this.spillBar.innerHTML = '';
+    this.spillBar.append(
+      el('span', { class: 'sb-tag' }, `DCA ${d}`),
+      el('span', { class: 'sb-name' }, name),
+      el('button', { class: 'sb-exit', onclick: () => this.exitSpill() }, 'Sair ✕'),
+    );
+  }
+
   setStatus(ok, text) {
     const t = text || (ok ? 'Conectado' : 'procurando…');
     for (const s of [this.railStatus, this.topStatus]) {
@@ -186,7 +240,36 @@ export class MixerView {
     }
   }
 
-  setGroup(key) { if (this.group === key) return; this.group = key; this.render(); }
+  setGroup(key) {
+    if (this.group === key && this.spillDca == null) return;
+    this.spillDca = null; this.group = key; this.render();
+  }
+
+  /** Lista de tiras a exibir: {kind, index, pairLabel}. */
+  _stripItems() {
+    // Em spill, mostramos só os canais do DCA selecionado.
+    if (this.spillDca != null) {
+      const bit = 1 << (this.spillDca - 1);
+      const items = [];
+      for (let c = 1; c <= CHANNELS; c++) {
+        if (this.state.get(`/ch/${pad2(c)}/grp/dca`, 0) & bit) items.push({ kind: 'ch', index: c, pairLabel: null });
+      }
+      return items;
+    }
+    const g = this._curGroup();
+    const linkPrefix = g.kind === 'ch' ? 'chlink' : g.kind === 'bus' ? 'buslink' : null;
+    const items = [];
+    let i = 1;
+    while (i <= g.count) {
+      let pairLabel = null, step = 1;
+      if (linkPrefix && i % 2 === 1 && i + 1 <= g.count && this.state.get(`/config/${linkPrefix}/${i}-${i + 1}`, 0)) {
+        pairLabel = `${i}&${i + 1}`; step = 2;
+      }
+      items.push({ kind: g.kind, index: g.kind === 'lr' ? 1 : i, pairLabel });
+      i += step;
+    }
+    return items;
+  }
 
   render() {
     for (const g of this.groups) {
@@ -195,33 +278,29 @@ export class MixerView {
     }
     this.el.classList.toggle('vmode', this.orient === 'v');
     this.el.classList.toggle('hmode', this.orient === 'h');
-    const g = this._curGroup();
+    this.el.classList.toggle('spilling', this.spillDca != null);
+    this._refreshMuteBar();
+    this._updateSpillBar();
 
     this.stripsEl.innerHTML = '';
     this.visible = [];
-    const linkPrefix = g.kind === 'ch' ? 'chlink' : g.kind === 'bus' ? 'buslink' : null;
-    let i = 1;
-    while (i <= g.count) {
-      let pairLabel = null, step = 1;
-      if (linkPrefix && i % 2 === 1 && i + 1 <= g.count && this.state.get(`/config/${linkPrefix}/${i}-${i + 1}`, 0)) {
-        pairLabel = `${i}&${i + 1}`; step = 2;
+    for (const it of this._stripItems()) {
+      const st = new Strip(it.kind, it.index, this.state, this.source, (c) => this.onOpenDetail(c), { pairLabel: it.pairLabel, orient: this.orient });
+      if (st.kind === 'ch') { st.setActiveMutes(this.muteActive); if (st.index === this.selected) st.el.classList.add('selected'); }
+      // tocar no rótulo de um DCA faz "spill": mostra só os canais dele
+      if (st.kind === 'dca') {
+        st.foot.style.cursor = 'pointer';
+        st.foot.title = 'Ver os canais deste DCA (spill)';
+        st.foot.classList.add('spillable');
+        st.foot.addEventListener('click', () => this.spill(st.index));
       }
-      const st = new Strip(g.kind, g.kind === 'lr' ? 1 : i, this.state, this.source, (c) => this.onOpenDetail(c), { pairLabel, orient: this.orient });
-      if (st.kind === 'ch' && st.index === this.selected) st.el.classList.add('selected');
       this.visible.push(st);
       this.stripsEl.append(st.el);
-      i += step;
     }
-    // painel do MASTER (LINK L&R + MUTE 1-4) abaixo da tira
-    if (this.group === 'master') {
-      const mk = (label, primary) => {
-        const b = el('button', { class: 'mbtn' + (primary ? ' primary on' : '') }, label);
-        b.addEventListener('click', () => { if (!primary) b.classList.toggle('on'); });
-        return b;
-      };
-      this.stripsEl.append(el('div', { class: 'master-panel' }, [
-        mk('LINK L&R', true), mk('MUTE 1'), mk('MUTE 2'), mk('MUTE 3'), mk('MUTE 4'),
-      ]));
+    // painel do MASTER (LINK L&R) abaixo da tira
+    if (this.group === 'master' && this.spillDca == null) {
+      const b = el('button', { class: 'mbtn primary on' }, 'LINK L&R');
+      this.stripsEl.append(el('div', { class: 'master-panel' }, [b]));
     }
   }
 
@@ -232,6 +311,11 @@ export class MixerView {
 
   _onChange(address) {
     if (address.indexOf('/config/chlink/') === 0 || address.indexOf('/config/buslink/') === 0) { this.render(); return; }
+    if (address.indexOf('/config/mute/') === 0) {
+      this._refreshMuteBar();
+      for (const st of this.visible) if (st.kind === 'ch') st.setActiveMutes(this.muteActive);
+      return;
+    }
     for (const st of this.visible) if (address.startsWith(st.prefix + '/')) st.update();
   }
 
