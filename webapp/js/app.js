@@ -8,7 +8,7 @@ import { Scenes } from './scenes.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v19 · 2026-12-12';
+export const APP_VERSION = 'v20 · 2026-12-12';
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
@@ -64,7 +64,7 @@ class App {
       demoCard,
       el('div', { class: 'card' }, [
         el('h3', {}, 'Conectar à mesa'),
-        el('p', { class: 'muted' }, 'Requer a Ponte rodando no PC do operador, na mesma rede Wi-Fi da mesa.'),
+        el('p', { class: 'muted' }, 'Requer a Ponte rodando no PC do operador, na mesma rede Wi-Fi da mesa. A ponte acha a mesa sozinha — você não digita o IP da mesa, nem perde a conexão se ela cair e voltar.'),
         el('div', { class: 'row' }, [el('label', {}, ['PC / Ponte', host]), el('label', {}, ['Porta', port])]),
         liveBtn,
       ]),

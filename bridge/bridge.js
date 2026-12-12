@@ -34,6 +34,8 @@ const ws = require('./ws-server');
 
 const WEBAPP_DIR = path.join(__dirname, '..', 'webapp');
 const XREMOTE_INTERVAL_MS = 8000;   // /xremote e re-assinatura de meters (<10s exigido pela mesa)
+const HEALTH_INTERVAL_MS = 2500;    // checagem de saúde / re-descoberta
+const RX_TIMEOUT_MS = 6000;         // sem pacote da mesa por tanto tempo => caiu
 const SEND_THROTTLE_MS = 20;        // ~50 msg/s por endereço
 const METER_BANK = 1;               // banco 1 = todas as tiras (40 valores), confirmado
 const RTA_BANK = 4;                 // RTA 100 bandas (doc oficial fw 1.11); ajustável
@@ -71,6 +73,7 @@ class Bridge {
     this.udp = dgram.createSocket('udp4');
     this._lastSend = new Map(); // throttle por endereço
     this._pending = new Map();
+    this.lastRx = 0;            // último pacote recebido da mesa
   }
 
   async start() {
@@ -94,15 +97,18 @@ class Bridge {
 
     // Keep-alive /xremote enquanto houver cliente
     this._keepAlive = setInterval(() => this._renew(), XREMOTE_INTERVAL_MS);
+    // Saúde da conexão: detecta queda e re-descobre / reconecta sozinho
+    this._healthTimer = setInterval(() => this._health(), HEALTH_INTERVAL_MS);
 
     if (this.mixerIp) this._renew(); // já tenta assinar
-    else this._discover(); // procura mesa na rede
+    this._discover(); // procura mesa na rede (mesmo com IP fixo, confirma identidade)
 
     this._banner();
   }
 
   stop() {
     clearInterval(this._keepAlive);
+    clearInterval(this._healthTimer);
     try { this.http.close(); } catch (_) {}
     try { this.udp.close(); } catch (_) {}
     if (this.sim) this.sim.stop();
@@ -135,15 +141,46 @@ class Bridge {
   }
 
   _discover() {
-    // broadcast /xinfo para achar a mesa
+    // broadcast /xinfo para achar a mesa (sub-redes calculadas das interfaces)
     const buf = osc.encode('/xinfo', []);
-    const bcasts = ['255.255.255.255', '192.168.0.255', '192.168.1.255', '10.0.0.255'];
-    for (const b of bcasts) { try { this.udp.send(buf, this.mixerPort, b); } catch (_) {} }
+    for (const b of this._broadcastAddrs()) { try { this.udp.send(buf, this.mixerPort, b); } catch (_) {} }
+  }
+
+  /** Endereços de broadcast de cada interface IPv4 + global + loopback (p/ sim local). */
+  _broadcastAddrs() {
+    const os = require('os');
+    const set = new Set(['255.255.255.255', '127.0.0.1']);
+    const ifaces = os.networkInterfaces();
+    for (const name of Object.keys(ifaces)) {
+      for (const ni of ifaces[name]) {
+        if (ni.family !== 'IPv4' || ni.internal) continue;
+        const ip = ni.address.split('.').map(Number);
+        const mask = (ni.netmask || '255.255.255.0').split('.').map(Number);
+        set.add(ip.map((o, i) => (o & mask[i]) | (~mask[i] & 255)).join('.'));
+      }
+    }
+    return [...set];
+  }
+
+  /** Detecta queda da mesa e re-descobre/reconecta sozinho. */
+  _health() {
+    const now = Date.now();
+    if (this.connected && this.lastRx && now - this.lastRx > RX_TIMEOUT_MS) {
+      this.connected = false;
+      if (!this.opts.mixer) this.mixerIp = null; // IP pode mudar (DHCP) — reaponta
+      console.log('[bridge] mesa sem resposta — procurando de novo…');
+      this._broadcastStatus();
+    }
+    if (!this.connected) {
+      this._discover();
+      if (this.mixerIp) { this._sendOsc('/xinfo', []); this._sendOsc('/xremote', []); }
+    }
   }
 
   _onUdp(msg, rinfo) {
     let p;
     try { p = osc.decode(msg); } catch (_) { return; }
+    this.lastRx = Date.now(); // chegou pacote da mesa: conexão viva
 
     // resposta de identidade -> fixa o IP da mesa
     if (p.address === '/xinfo' || p.address === '/status') {
