@@ -7,7 +7,21 @@ import { MonitorView } from './ui-monitor.js';
 import { el } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v5 · 2026-12-12';
+export const APP_VERSION = 'v6 · 2026-12-12';
+
+/* ---- logo e ícones (SVG próprios) ---- */
+function axLogo() {
+  const n = el('div', { class: 'ax-logo' });
+  n.innerHTML = '<svg class="mark" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">'
+    + '<path d="M5 6 L16 15 L27 6 L23 6 L16 11 L9 6 Z" fill="#28b4e6"/>'
+    + '<path d="M5 26 L16 17 L27 26 L23 26 L16 21 L9 26 Z" fill="#28b4e6"/>'
+    + '<rect x="14.5" y="13" width="3" height="6" rx="1" fill="#28b4e6"/></svg>'
+    + '<span>Mix·Monitor</span>';
+  return n;
+}
+const iconMixer = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="4" x2="6" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/><rect x="3" y="8" width="6" height="4" rx="1" fill="currentColor" stroke="none"/><rect x="9" y="13" width="6" height="4" rx="1" fill="currentColor" stroke="none"/><rect x="15" y="6" width="6" height="4" rx="1" fill="currentColor" stroke="none"/></svg>';
+const iconHeadphone = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/><rect x="17" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/></svg>';
+const iconGear = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>';
 
 class App {
   constructor(root) {
@@ -32,21 +46,24 @@ class App {
       const h = host.value.trim() || 'localhost'; const p = parseInt(port.value, 10) || 8080;
       this._saveConn({ host: h, port: p }); this._start('live', `ws://${h}:${p}`);
     });
-    const offlineBtn = el('button', { class: 'btn' }, '▶ Modo Offline (Demo) — sem mesa');
+    const offlineBtn = el('button', { class: 'btn' }, '▶ Abrir demonstração (sem mesa)');
     offlineBtn.addEventListener('click', () => this._start('offline', null));
 
+    const demoCard = el('button', { class: 'list-card', onclick: () => this._start('offline', null) }, [
+      el('div', { class: 'ic-badge' }, '✦'),
+      el('div', { class: 'lc-txt' }, [el('b', {}, 'Demonstração'), el('span', {}, 'Monte a mix sem a mesa. Mixer, EQ, RTA e Meu Fone.')]),
+      el('div', { class: 'chev' }, '›'),
+    ]);
+
     const screen = el('div', { class: 'screen connect' }, [
-      el('div', { class: 'logo' }, 'MIX·MONITOR'),
-      el('div', { class: 'subtitle' }, 'Controlador para mesas Behringer X-Air'),
+      axLogo(),
+      el('div', { class: 'hello' }, 'Bem-vindo'),
+      el('div', { class: 'hello-sub' }, 'Controlador para mesas Behringer X-Air (XR18/XR16/XR12).'),
+      demoCard,
       el('div', { class: 'card' }, [
-        el('h3', {}, 'Explorar sem mesa'),
-        el('p', { class: 'muted' }, 'Abra a demonstração completa (mixer, EQ, RTA, Meu Fone) sem hardware e sem ponte.'),
-        offlineBtn,
-      ]),
-      el('div', { class: 'card' }, [
-        el('h3', {}, 'Conectar à mesa real'),
-        el('p', { class: 'muted' }, 'Requer a Ponte rodando no PC do operador, na mesma rede da mesa.'),
-        el('div', { class: 'row' }, [el('label', {}, ['PC/Ponte', host]), el('label', {}, ['Porta', port])]),
+        el('h3', {}, 'Conectar à mesa'),
+        el('p', { class: 'muted' }, 'Requer a Ponte rodando no PC do operador, na mesma rede Wi-Fi da mesa.'),
+        el('div', { class: 'row' }, [el('label', {}, ['PC / Ponte', host]), el('label', {}, ['Porta', port])]),
         liveBtn,
       ]),
       this._installHint(),
@@ -74,22 +91,23 @@ class App {
   }
 
   _buildShell() {
-    this.vtitle = el('div', { class: 'vtitle' }, 'Mixer');
     this.statusDot = el('div', { class: 'status-dot wait' });
     this.statusText = el('span', { class: 'status-text' }, '…');
-    const vhead = el('div', { class: 'vhead' }, [this.vtitle, el('div', { class: 'status' }, [this.statusDot, this.statusText])]);
+    this.statusWrap = el('div', { class: 'status' }, [this.statusDot, this.statusText]);
+    const gear = el('button', { class: 'gear', onclick: () => this._setView('config') }, '⚙');
+    const topbar = el('div', { class: 'topbar' }, [axLogo(), this.statusWrap, gear]);
 
     this.viewHost = el('div', { class: 'view-host' });
 
     this.navItems = {};
     const nav = el('div', { class: 'bottom-nav' }, [
-      this._navItem('mixer', '🎚️', 'Mixer'),
-      this._navItem('monitor', '🎧', 'Meu Fone'),
-      this._navItem('config', '⚙️', 'Config'),
+      this._navItem('mixer', iconMixer(), 'Mesa'),
+      this._navItem('monitor', iconHeadphone(), 'Meu Fone'),
+      this._navItem('config', iconGear(), 'Config'),
     ]);
 
-    this.vhead = vhead;
-    this.mainCol = el('div', { class: 'main-col' }, [vhead, this.viewHost]);
+    this.vhead = topbar;
+    this.mainCol = el('div', { class: 'main-col' }, [topbar, this.viewHost]);
     this.root.innerHTML = '';
     this.root.append(el('div', { class: 'app-shell' }, [this.mainCol, nav]));
     // re-encaixa o painel de canal ao girar/redimensionar (overlay ↔ lateral)
@@ -97,10 +115,9 @@ class App {
     this._setView('mixer');
   }
 
-  _navItem(key, icon, label) {
-    const b = el('button', { class: 'nav-item', onclick: () => this._setView(key) }, [
-      el('div', { class: 'ic' }, icon), el('div', {}, label),
-    ]);
+  _navItem(key, iconHtml, label) {
+    const ic = el('div', { class: 'ic' }); ic.innerHTML = iconHtml;
+    const b = el('button', { class: 'nav-item', onclick: () => this._setView(key) }, [ic, el('div', {}, label)]);
     this.navItems[key] = b; return b;
   }
 
@@ -108,7 +125,6 @@ class App {
     if (this.detailOpen) this._closeDetail();
     this.view = v;
     for (const k of Object.keys(this.navItems)) this.navItems[k].classList.toggle('active', k === v);
-    this.vtitle.textContent = v === 'mixer' ? 'Mixer' : v === 'monitor' ? 'Meu Fone' : 'Configurações';
     this.viewHost.innerHTML = '';
     if (v === 'mixer') { this.viewHost.append(this.mixer.el); this.mixer._recalc && this.mixer._recalc(); }
     else if (v === 'monitor') { this.viewHost.append(this.monitor.el); this.monitor.refresh(); }
@@ -174,8 +190,9 @@ class App {
     if (this.statusDot) {
       const ok = st.connected || st.offline;
       this.statusDot.className = 'status-dot ' + (ok ? 'ok' : st.connecting ? 'wait' : 'bad');
+      if (this.statusWrap) this.statusWrap.classList.toggle('ok', !!ok);
       this.statusText.textContent = st.offline ? 'Offline (demo)'
-        : st.connected ? (st.model || 'conectada') : st.connecting ? 'conectando…' : 'procurando…';
+        : st.connected ? (st.model || 'Conectado') : st.connecting ? 'conectando…' : 'procurando…';
     }
     if (!this._snapshotted && (st.connected || st.offline || st.connecting)) {
       this._snapshotted = true; setTimeout(() => this.source.snapshot(), 50);

@@ -109,19 +109,22 @@ export class Meter {
     const { ctx, dpr } = this;
     const W = this.w * dpr, H = this.h * dpr;
     ctx.clearRect(0, 0, W, H);
-    // fundo
-    ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, 0, W, H);
+    // fundo do medidor (trilho escuro)
+    ctx.fillStyle = '#05080c'; ctx.fillRect(0, 0, W, H);
     // decaimento do pico
     if (performance.now() - this._peakT > 900) this.peak = Math.max(this.level, this.peak - 0.01);
-    // gradiente verde->amarelo->vermelho
+    // verde a maior parte, amarelo perto do topo, laranja/vermelho no fim (estilo AX)
     const grad = ctx.createLinearGradient(0, H, 0, 0);
-    grad.addColorStop(0, '#16a34a'); grad.addColorStop(0.7, '#22c55e');
-    grad.addColorStop(0.85, '#eab308'); grad.addColorStop(1, '#ef4444');
+    grad.addColorStop(0.0, '#2ea043');
+    grad.addColorStop(0.72, '#3fd14d');
+    grad.addColorStop(0.86, '#d7c23a');
+    grad.addColorStop(0.95, '#e8902f');
+    grad.addColorStop(1.0, '#e8433f');
     const lh = this.level * H;
     ctx.fillStyle = grad; ctx.fillRect(0, H - lh, W, lh);
     // linha de pico
     const py = H - this.peak * H;
-    ctx.fillStyle = this.peak > 0.98 ? '#ef4444' : '#e2e8f0';
-    ctx.fillRect(0, py - dpr, W, 2 * dpr);
+    ctx.fillStyle = this.peak > 0.96 ? '#e8433f' : '#eef2f6';
+    ctx.fillRect(0, py - dpr, W, 1.5 * dpr);
   }
 }

@@ -22,11 +22,11 @@ export class MonitorView {
     // "meu volume" (fader mestre do bus)
     this.myMeter = new Meter({ width: 10, height: 120 });
     this.myFader = new Fader({ onInput: (v) => this.source.send(`/bus/${pad2(this.bus)}/mix/fader`, [{ f: v }]) });
-    this.myDb = el('div', { class: 'db big' });
+    this.myDb = el('div', { class: 'mv-db' });
     this.myName = el('div', { class: 'my-name' });
     const myVol = el('div', { class: 'my-volume' }, [
       el('div', { class: 'mv-title', text: 'MEU VOLUME' }), this.myName,
-      el('div', { class: 'fader-row' }, [this.myMeter.el, this.myFader.el]), this.myDb,
+      el('div', { class: 'fader-wrap' }, [this.myFader.el, this.myMeter.el]), this.myDb,
     ]);
 
     // lista de instrumentos (sends do bus)
@@ -34,6 +34,11 @@ export class MonitorView {
     this._buildList();
 
     this.el = el('div', { class: 'monitor' }, [
+      el('div', { class: 'mon-head' }, [
+        el('div', { class: 'mh-sub' }, 'Monitor pessoal'),
+        el('div', { class: 'mh-title' }, 'Meu Fone'),
+        el('div', { class: 'mh-badge' }, 'Cada músico controla o próprio fone'),
+      ]),
       selector,
       el('div', { class: 'monitor-body' }, [myVol, this.listEl]),
     ]);
