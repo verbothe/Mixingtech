@@ -1,7 +1,10 @@
-/* sw.js — service worker: cache do "shell" para instalar como PWA e abrir
-   offline. Estratégia: cache-first para os arquivos do app; a comunicação com
-   a mesa é via WebSocket (não passa por cache). */
-const CACHE = 'mixmonitor-v3';
+/* sw.js — service worker do PWA.
+   Estratégia NETWORK-FIRST para os arquivos do app: quando há internet,
+   sempre pega a versão mais nova do servidor (e atualiza o cache); sem
+   internet, cai para a cópia salva. Isso garante que o app SEMPRE atualize
+   ao abrir com rede, sem ficar preso numa versão antiga.
+   A comunicação com a mesa é via WebSocket e não passa por aqui. */
+const CACHE = 'mixmonitor-v4';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
   './css/styles.css',
@@ -26,14 +29,16 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.protocol === 'ws:' || url.protocol === 'wss:') return;
+  if (url.origin !== location.origin) return; // deixa o navegador cuidar de terceiros
+
+  // network-first: tenta rede, atualiza cache; se falhar, usa cache; por fim, index.
   e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      // guarda cópias dos próprios arquivos
-      if (res.ok && url.origin === location.origin) {
+    fetch(req).then((res) => {
+      if (res && res.ok) {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy));
       }
       return res;
-    }).catch(() => caches.match('./index.html')))
+    }).catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
   );
 });

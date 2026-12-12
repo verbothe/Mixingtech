@@ -7,6 +7,7 @@ import { MonitorView } from './ui-monitor.js';
 import { el } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
+export const APP_VERSION = 'v4 · 2026-12-12';
 
 class App {
   constructor(root) {
@@ -49,6 +50,7 @@ class App {
         liveBtn,
       ]),
       this._installHint(),
+      el('div', { class: 'build-tag' }, APP_VERSION),
     ]);
     this.root.innerHTML = ''; this.root.append(screen);
   }
@@ -136,6 +138,7 @@ class App {
       installBtn, trocar,
       el('p', { class: 'muted small' }, 'Mix·Monitor — controlador para Behringer X-Air. Uso local pela ponte; a demo roda sem mesa.'),
       this._installHint(),
+      el('div', { class: 'kv' }, [el('b', {}, 'Versão'), el('span', {}, APP_VERSION)]),
     ]);
   }
 
@@ -190,6 +193,16 @@ class App {
 }
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  // recarrega uma vez quando um service worker novo assume o controle
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloaded) return; reloaded = true; window.location.reload();
+  });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      reg.update(); // força checagem de versão nova a cada abertura
+      setInterval(() => reg.update(), 60 * 60 * 1000);
+    }).catch(() => {});
+  });
 }
 window.addEventListener('DOMContentLoaded', () => new App(document.getElementById('app')));

@@ -166,3 +166,6 @@ button{font-family:inherit;cursor:pointer;color:inherit}
   .bank{gap:8px;padding:0 16px 12px;max-width:1400px;margin:0 auto;width:100%}
   .detail-screen{max-width:760px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line)}
 }
+
+/* selo de versão na tela inicial */
+.build-tag{ text-align:center; color:var(--muted,#8b96a5); font-size:12px; opacity:.7; margin-top:8px; }
