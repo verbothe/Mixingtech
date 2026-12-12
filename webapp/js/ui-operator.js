@@ -9,6 +9,7 @@ import {
 } from './maps.js';
 import { EqView } from './eq-view.js';
 import { CHANNELS, BUSES, FX, pad2 } from './model.js';
+import { CustomView } from './scenes.js';
 // escala impressa sobre o medidor horizontal (esquerda → direita)
 const SCALE = ['Clip', '+12', '+6', '0', '-6', '-12', '-18', '-24', '-30'];
 
@@ -129,13 +130,15 @@ class Strip {
 
 /* ---------------- Mixer ---------------- */
 export class MixerView {
-  constructor({ state, source, onOpenDetail, onConfig, onMonitor }) {
+  constructor({ state, source, onOpenDetail, onConfig, onMonitor, onScenes }) {
     this.state = state; this.source = source; this.onOpenDetail = onOpenDetail;
     this.onConfig = onConfig || (() => {}); this.onMonitor = onMonitor || (() => {});
+    this.onScenes = onScenes || (() => {});
     this.group = 'ch'; this.selected = null;
     this.visible = [];
     this.muteActive = 0;   // bitmask dos Mute Groups ligados
     this.spillDca = null;  // DCA em "spill" (mostrando só seus canais)
+    this.customView = CustomView.get(); // canais da aba "MINHA"
 
     this.groups = [
       { key: 'ch', label: 'CH', kind: 'ch', count: CHANNELS },
@@ -160,6 +163,8 @@ export class MixerView {
     // ---- cabeçalho de topo (RETRATO): logo • status • gear + abas ----
     const topLogo = el('div', { class: 'mt-logo' }); topLogo.innerHTML = logoSvg;
     this.topStatus = el('div', { class: 'mt-status' }, [el('span', { class: 'd' }), el('span', { class: 't' }, 'procurando…')]);
+    const topScenes = el('button', { class: 'mt-ico', title: 'Cenas', onclick: () => this.onScenes() });
+    topScenes.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/></svg>';
     const topMon = el('button', { class: 'mt-ico', title: 'Meu Fone', onclick: () => this.onMonitor() });
     topMon.innerHTML = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/><rect x="17" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/></svg>';
     const topGear = el('button', { class: 'mt-gear', onclick: () => this.onConfig() }, '⚙');
@@ -167,7 +172,11 @@ export class MixerView {
       g._topTab = el('button', { class: 'mix-tab', onclick: () => this.setGroup(g.key) }, g.label);
       return g._topTab;
     }));
-    this.topTabsEl.append(el('button', { class: 'mix-tab plus', onclick: () => {} }, '+'));
+    // aba "MINHA" (Custom View) — aparece quando há canais escolhidos
+    this.customTab = el('button', { class: 'mix-tab custom', onclick: () => this.setGroup('custom') }, 'MINHA');
+    this.topTabsEl.append(this.customTab);
+    // o "+" abre o editor da Custom View
+    this.topTabsEl.append(el('button', { class: 'mix-tab plus', title: 'Montar a minha view', onclick: () => this._editCustomView() }, '+'));
 
     // ---- barra de MUTE GROUPS (sempre visível, igual aos consoles) ----
     this.mgBtns = [];
@@ -179,7 +188,7 @@ export class MixerView {
     this.muteBar = el('div', { class: 'mute-groups' }, mgKids);
 
     this.mixTop = el('div', { class: 'mix-top' }, [
-      el('div', { class: 'mt-head' }, [topLogo, el('div', { class: 'mt-title' }, 'AX·Mix'), this.topStatus, topMon, topGear]),
+      el('div', { class: 'mt-head' }, [topLogo, el('div', { class: 'mt-title' }, 'AX·Mix'), this.topStatus, topScenes, topMon, topGear]),
       this.topTabsEl,
       this.muteBar,
     ]);
@@ -214,6 +223,52 @@ export class MixerView {
       this.mgBtns[g - 1].classList.toggle('on', on);
     }
     this.muteActive = mask;
+  }
+
+  // ---- Custom View (a sua tela, na sua ordem) ----
+  _chName(c) { return this.state.get(`/ch/${pad2(c)}/config/name`, `Canal ${c}`); }
+  _editCustomView() {
+    let sel = this.customView.slice();
+    const selList = el('div', { class: 'cv-list' });
+    const addWrap = el('div', { class: 'cv-chips' });
+    const rebuild = () => {
+      selList.innerHTML = ''; addWrap.innerHTML = '';
+      if (!sel.length) selList.append(el('div', { class: 'cv-empty' }, 'Toque nos canais abaixo para montar a sua view.'));
+      sel.forEach((c, i) => {
+        const up = el('button', { class: 'cv-mv', title: 'Subir', onclick: () => { if (i > 0) { [sel[i - 1], sel[i]] = [sel[i], sel[i - 1]]; rebuild(); } } }, '▲');
+        const dn = el('button', { class: 'cv-mv', title: 'Descer', onclick: () => { if (i < sel.length - 1) { [sel[i + 1], sel[i]] = [sel[i], sel[i + 1]]; rebuild(); } } }, '▼');
+        const rm = el('button', { class: 'cv-rm', title: 'Remover', onclick: () => { sel = sel.filter((x) => x !== c); rebuild(); } }, '✕');
+        selList.append(el('div', { class: 'cv-row' }, [
+          el('span', { class: 'cv-tag' }, `CH ${c}`), el('span', { class: 'cv-nm' }, this._chName(c)),
+          el('span', { class: 'cv-mvs' }, [up, dn]), rm,
+        ]));
+      });
+      for (let c = 1; c <= CHANNELS; c++) {
+        if (sel.includes(c)) continue;
+        addWrap.append(el('button', { class: 'cv-chip', onclick: () => { sel.push(c); rebuild(); } }, [
+          el('b', {}, `CH ${c}`), el('span', {}, this._chName(c)),
+        ]));
+      }
+    };
+    rebuild();
+    const close = () => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); };
+    const sheet = el('div', { class: 'cv-sheet' }, [
+      el('div', { class: 'cv-head' }, [el('b', {}, 'Minha View'), el('button', { class: 'cv-x', onclick: close }, '✕')]),
+      el('div', { class: 'cv-sub' }, 'Uma tela só com o que você mexe, na sua ordem. Fica salva neste aparelho.'),
+      el('div', { class: 'cv-lbl' }, 'NA SUA VIEW'), selList,
+      el('div', { class: 'cv-lbl' }, 'ADICIONAR CANAIS'), addWrap,
+      el('div', { class: 'cv-foot' }, [
+        el('button', { class: 'cv-btn ghost', onclick: () => { sel = []; rebuild(); } }, 'Limpar'),
+        el('button', { class: 'cv-btn primary', onclick: () => {
+          this.customView = sel.slice(); CustomView.set(this.customView);
+          if (this.customView.length) this.group = 'custom';
+          else if (this.group === 'custom') this.group = 'ch';
+          close(); this.render();
+        } }, 'Salvar'),
+      ]),
+    ]);
+    const overlay = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === overlay) close(); } }, [sheet]);
+    document.body.append(overlay);
   }
 
   // ---- DCA Spill (toca no DCA e vê só os canais dele) ----
@@ -256,6 +311,10 @@ export class MixerView {
       }
       return items;
     }
+    // Custom View: só os canais escolhidos, na ordem do usuário.
+    if (this.group === 'custom') {
+      return this.customView.filter((c) => c >= 1 && c <= CHANNELS).map((c) => ({ kind: 'ch', index: c, pairLabel: null }));
+    }
     const g = this._curGroup();
     const linkPrefix = g.kind === 'ch' ? 'chlink' : g.kind === 'bus' ? 'buslink' : null;
     const items = [];
@@ -276,6 +335,9 @@ export class MixerView {
       g._railTab.classList.toggle('active', g.key === this.group);
       g._topTab.classList.toggle('active', g.key === this.group);
     }
+    // aba "MINHA" só aparece quando há canais na Custom View
+    this.customTab.style.display = this.customView.length ? '' : 'none';
+    this.customTab.classList.toggle('active', this.group === 'custom');
     this.el.classList.toggle('vmode', this.orient === 'v');
     this.el.classList.toggle('hmode', this.orient === 'h');
     this.el.classList.toggle('spilling', this.spillDca != null);

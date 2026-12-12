@@ -4,10 +4,11 @@ import { makeSource } from './sources.js';
 import { MixerState } from './state.js';
 import { MixerView, ChannelDetail } from './ui-operator.js';
 import { MonitorView } from './ui-monitor.js';
+import { Scenes } from './scenes.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v16 · 2026-12-12';
+export const APP_VERSION = 'v17 · 2026-12-12';
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
@@ -22,6 +23,7 @@ function axLogo() {
 const iconMixer = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="4" x2="6" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/><rect x="3" y="8" width="6" height="4" rx="1" fill="currentColor" stroke="none"/><rect x="9" y="13" width="6" height="4" rx="1" fill="currentColor" stroke="none"/><rect x="15" y="6" width="6" height="4" rx="1" fill="currentColor" stroke="none"/></svg>';
 const iconHeadphone = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/><rect x="17" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/></svg>';
 const iconGear = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>';
+const iconScenes = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/></svg>';
 
 class App {
   constructor(root) {
@@ -81,7 +83,7 @@ class App {
     this.source.on('meters', ({ values }) => { const v = this._activeView(); if (v && v.setMeters) v.setMeters(values); });
     this.source.on('rta', (rta) => { if (this.detail) this.detail.setRta(rta); });
 
-    this.mixer = new MixerView({ state: this.state, source: this.source, onOpenDetail: (c) => this._openDetail(c), onConfig: () => this._setView('config'), onMonitor: () => this._setView('monitor') });
+    this.mixer = new MixerView({ state: this.state, source: this.source, onOpenDetail: (c) => this._openDetail(c), onConfig: () => this._setView('config'), onMonitor: () => this._setView('monitor'), onScenes: () => this._setView('scenes') });
     this.monitor = new MonitorView({ state: this.state, source: this.source });
     this.detail = new ChannelDetail({ state: this.state, source: this.source, onClose: () => this._closeDetail() });
 
@@ -154,6 +156,7 @@ class App {
     const navKids = [];
     if (this.role === 'operator') {
       navKids.push(this._navItem('mixer', iconMixer(), 'Mesa'));
+      navKids.push(this._navItem('scenes', iconScenes(), 'Cenas'));
       navKids.push(this._navItem('monitor', iconHeadphone(), 'Meu Fone'));
     } else {
       navKids.push(this._navItem('monitor', iconHeadphone(), 'Meu Fone'));
@@ -185,6 +188,7 @@ class App {
     if (this.vhead) this.vhead.style.display = v === 'mixer' ? 'none' : '';
     if (v === 'mixer') { this.viewHost.append(this.mixer.el); this.mixer._recalc && this.mixer._recalc(); }
     else if (v === 'monitor') { this.viewHost.append(this.monitor.el); this.monitor.refresh(); }
+    else if (v === 'scenes') this.viewHost.append(this._buildScenes());
     else this.viewHost.append(this._buildConfig());
   }
 
@@ -289,6 +293,44 @@ class App {
       el('p', { class: 'muted small' }, 'Mix·Monitor — controlador para Behringer X-Air. Uso local pela ponte; a demo roda sem mesa.'),
       this._installHint(),
     ]);
+  }
+
+  _buildScenes() {
+    const list = el('div', { class: 'scene-list' });
+    const fmtTime = (ts) => { const d = new Date(ts); const p = (n) => String(n).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+    const refresh = () => {
+      list.innerHTML = '';
+      const scenes = Scenes.list();
+      if (!scenes.length) { list.append(el('div', { class: 'scene-empty' }, 'Nenhuma cena salva ainda. Monte a mesa e toque em "Salvar cena atual".')); return; }
+      for (const s of scenes) {
+        const recall = el('button', { class: 'btn primary', onclick: () => { Scenes.recall(s, this.state, this.source); this._toast(`Cena "${s.name}" aplicada`); } }, 'Recuperar');
+        const del = el('button', { class: 'scene-del', title: 'Apagar', onclick: () => { Scenes.remove(s.ts); refresh(); } }, '🗑');
+        list.append(el('div', { class: 'scene-card' }, [
+          el('div', { class: 'scene-info' }, [el('b', {}, s.name), el('span', {}, fmtTime(s.ts))]),
+          el('div', { class: 'scene-acts' }, [recall, del]),
+        ]));
+      }
+    };
+    refresh();
+    const nameIn = el('input', { class: 'field', type: 'text', placeholder: 'Nome da cena (ex.: Louvor, Pregação)' });
+    const saveBtn = el('button', { class: 'btn primary' }, 'Salvar cena atual');
+    saveBtn.addEventListener('click', () => { Scenes.save(nameIn.value.trim(), this.state); nameIn.value = ''; refresh(); this._toast('Cena salva'); });
+    return el('div', { class: 'config' }, [
+      el('div', { class: 'cfg-card' }, [
+        el('div', { class: 'cfg-head' }, 'NOVA CENA'),
+        el('p', { class: 'muted small' }, 'Guarda faders, mutes, EQ, dinâmica, sends, grupos e Mute Groups — no próprio aparelho. Recuperar aplica tudo de volta num toque.'),
+        el('div', { class: 'row' }, [el('label', { style: { flex: '1' } }, ['Nome', nameIn])]),
+        saveBtn,
+      ]),
+      el('div', { class: 'cfg-card' }, [el('div', { class: 'cfg-head' }, 'CENAS SALVAS'), list]),
+    ]);
+  }
+
+  _toast(msg) {
+    const t = el('div', { class: 'toast' }, msg);
+    document.body.append(t);
+    requestAnimationFrame(() => t.classList.add('show'));
+    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 1800);
   }
 
   _onStatus(st) {
