@@ -122,8 +122,9 @@ class Strip {
 
 /* ---------------- Mixer ---------------- */
 export class MixerView {
-  constructor({ state, source, onOpenDetail, onConfig }) {
-    this.state = state; this.source = source; this.onOpenDetail = onOpenDetail; this.onConfig = onConfig || (() => {});
+  constructor({ state, source, onOpenDetail, onConfig, onMonitor }) {
+    this.state = state; this.source = source; this.onOpenDetail = onOpenDetail;
+    this.onConfig = onConfig || (() => {}); this.onMonitor = onMonitor || (() => {});
     this.group = 'ch'; this.selected = null;
     this.visible = [];
 
@@ -150,6 +151,8 @@ export class MixerView {
     // ---- cabeçalho de topo (RETRATO): logo • status • gear + abas ----
     const topLogo = el('div', { class: 'mt-logo' }); topLogo.innerHTML = logoSvg;
     this.topStatus = el('div', { class: 'mt-status' }, [el('span', { class: 'd' }), el('span', { class: 't' }, 'procurando…')]);
+    const topMon = el('button', { class: 'mt-ico', title: 'Meu Fone', onclick: () => this.onMonitor() });
+    topMon.innerHTML = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/><rect x="17" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/></svg>';
     const topGear = el('button', { class: 'mt-gear', onclick: () => this.onConfig() }, '⚙');
     this.topTabsEl = el('div', { class: 'mix-tabs' }, this.groups.map((g) => {
       g._topTab = el('button', { class: 'mix-tab', onclick: () => this.setGroup(g.key) }, g.label);
@@ -157,7 +160,7 @@ export class MixerView {
     }));
     this.topTabsEl.append(el('button', { class: 'mix-tab plus', onclick: () => {} }, '+'));
     this.mixTop = el('div', { class: 'mix-top' }, [
-      el('div', { class: 'mt-head' }, [topLogo, el('div', { class: 'mt-title' }, 'AX·Mix'), this.topStatus, topGear]),
+      el('div', { class: 'mt-head' }, [topLogo, el('div', { class: 'mt-title' }, 'AX·Mix'), this.topStatus, topMon, topGear]),
       this.topTabsEl,
     ]);
 

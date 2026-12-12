@@ -1,4 +1,4 @@
-// app.js — ponto de entrada do PWA. Navegação inferior + telas fixas.
+// app.js — ponto de entrada do PWA. Navegação no topo + telas fixas.
 
 import { makeSource } from './sources.js';
 import { MixerState } from './state.js';
@@ -7,7 +7,7 @@ import { MonitorView } from './ui-monitor.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v14 · 2026-12-12';
+export const APP_VERSION = 'v15 · 2026-12-12';
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
@@ -81,7 +81,7 @@ class App {
     this.source.on('meters', ({ values }) => { const v = this._activeView(); if (v && v.setMeters) v.setMeters(values); });
     this.source.on('rta', (rta) => { if (this.detail) this.detail.setRta(rta); });
 
-    this.mixer = new MixerView({ state: this.state, source: this.source, onOpenDetail: (c) => this._openDetail(c), onConfig: () => this._setView('config') });
+    this.mixer = new MixerView({ state: this.state, source: this.source, onOpenDetail: (c) => this._openDetail(c), onConfig: () => this._setView('config'), onMonitor: () => this._setView('monitor') });
     this.monitor = new MonitorView({ state: this.state, source: this.source });
     this.detail = new ChannelDetail({ state: this.state, source: this.source, onClose: () => this._closeDetail() });
 
@@ -148,11 +148,8 @@ class App {
     this.statusDot = el('div', { class: 'status-dot wait' });
     this.statusText = el('span', { class: 'status-text' }, '…');
     this.statusWrap = el('div', { class: 'status' }, [this.statusDot, this.statusText]);
-    const gear = el('button', { class: 'gear', onclick: () => this._setView('config') }, '⚙');
-    const topbar = el('div', { class: 'topbar' }, [axLogo(), this.statusWrap, gear]);
 
-    this.viewHost = el('div', { class: 'view-host' });
-
+    // navegação no TOPO (sem barra inferior): só ícones, perto da engrenagem
     this.navItems = {};
     const navKids = [];
     if (this.role === 'operator') {
@@ -162,18 +159,20 @@ class App {
       navKids.push(this._navItem('monitor', iconHeadphone(), 'Meu Fone'));
     }
     navKids.push(this._navItem('config', iconGear(), 'Config'));
-    const nav = el('div', { class: 'bottom-nav' }, navKids);
+    const topnav = el('div', { class: 'topnav' }, navKids);
+    const topbar = el('div', { class: 'topbar' }, [axLogo(), this.statusWrap, topnav]);
 
+    this.viewHost = el('div', { class: 'view-host' });
     this.vhead = topbar;
     this.mainCol = el('div', { class: 'main-col' }, [topbar, this.viewHost]);
     this.root.innerHTML = '';
-    this.root.append(el('div', { class: 'app-shell' }, [this.mainCol, nav]));
+    this.root.append(el('div', { class: 'app-shell' }, [this.mainCol]));
     this._setView(this.role === 'operator' ? 'mixer' : 'monitor');
   }
 
   _navItem(key, iconHtml, label) {
     const ic = el('div', { class: 'ic' }); ic.innerHTML = iconHtml;
-    const b = el('button', { class: 'nav-item', onclick: () => this._setView(key) }, [ic, el('div', {}, label)]);
+    const b = el('button', { class: 'topnav-item', title: label, onclick: () => this._setView(key) }, [ic]);
     this.navItems[key] = b; return b;
   }
 

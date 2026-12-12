@@ -86,6 +86,12 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
   background:var(--bg);border-bottom:1px solid var(--line)}
 .topbar .status{display:flex;align-items:center;gap:7px;margin-left:auto;font-size:13px;color:var(--muted)}
 .topbar .gear{font-size:19px;color:var(--muted);width:34px;height:34px;display:flex;align-items:center;justify-content:center}
+/* navegação por ícones no topo (substitui a barra inferior) */
+.topnav{display:flex;align-items:center;gap:2px}
+.topnav-item{width:38px;height:38px;display:flex;align-items:center;justify-content:center;color:var(--muted2);border-radius:10px}
+.topnav-item .ic{display:flex}
+.topnav-item.active{color:var(--cyan)}
+.topnav-item:active{background:var(--panel)}
 .status-dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
 .status-dot.ok{background:var(--green)}.status-dot.wait{background:var(--gold)}.status-dot.bad{background:var(--red)}
 .status.ok{color:var(--green)}
@@ -131,7 +137,7 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .mixer.hmode .mixer-strips{flex-direction:column;gap:1px;overflow-y:auto;overflow-x:hidden;
   padding-bottom:env(safe-area-inset-bottom)}
 .mixer.vmode .mixer-strips{flex-direction:row;gap:1px;overflow-x:auto;overflow-y:hidden;
-  padding-right:env(safe-area-inset-right)}
+  padding-right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom)}
 
 /* ---- cabeçalho de topo (RETRATO) ---- */
 .mix-top{flex:none;background:var(--bg);border-bottom:1px solid var(--line);
@@ -143,6 +149,7 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .mt-status .d{width:7px;height:7px;border-radius:50%;background:var(--muted)}
 .mt-status.ok{color:var(--green)}.mt-status.ok .d{background:var(--green)}
 .mt-gear{font-size:18px;color:var(--muted);width:30px;height:30px}
+.mt-ico{color:var(--muted);width:30px;height:30px;display:flex;align-items:center;justify-content:center}
 .mix-tabs{display:flex;align-items:stretch;gap:0;overflow-x:auto;padding:0 8px}
 .mix-tab{flex:none;color:var(--muted);font-weight:700;font-size:13px;letter-spacing:.4px;
   padding:10px 12px 9px;position:relative;white-space:nowrap}
@@ -157,7 +164,8 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
   .mt-title{order:1}
   .mix-tabs{order:2;flex:1 1 auto;padding:0}
   .mt-status{order:3;margin-left:auto}
-  .mt-gear{order:4}
+  .mt-ico{order:4}
+  .mt-gear{order:5}
 }
 
 /* ---- tira vertical (RETRATO, estilo console) ---- */
