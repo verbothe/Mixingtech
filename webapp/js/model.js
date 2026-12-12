@@ -49,6 +49,11 @@ export function defaultState() {
     set(`${ch}/gate/attack`, 'f', 0.1);
     set(`${ch}/gate/hold`, 'f', 0.5);
     set(`${ch}/gate/release`, 'f', 0.5);
+    // Gate — sidechain / key filter
+    set(`${ch}/gate/keysrc`, 'i', 0);        // 0 = próprio sinal (SELF)
+    set(`${ch}/gate/filter/on`, 'i', 0);
+    set(`${ch}/gate/filter/type`, 'i', 2);
+    set(`${ch}/gate/filter/f`, 'f', 0.5);
     // Compressor / dinâmica
     set(`${ch}/dyn/on`, 'i', 0);
     set(`${ch}/dyn/mode`, 'i', 0);
@@ -63,6 +68,11 @@ export function defaultState() {
     set(`${ch}/dyn/hold`, 'f', 0.5);
     set(`${ch}/dyn/release`, 'f', 0.4);
     set(`${ch}/dyn/mix`, 'f', 1.0);
+    // Compressor — sidechain / key filter
+    set(`${ch}/dyn/keysrc`, 'i', 0);
+    set(`${ch}/dyn/filter/on`, 'i', 0);
+    set(`${ch}/dyn/filter/type`, 'i', 2);
+    set(`${ch}/dyn/filter/f`, 'f', 0.5);
     // Sends: 01..06 buses, 07..10 FX
     for (let n = 1; n <= BUSES + FX; n++) {
       set(`${ch}/mix/${pad2(n)}/level`, 'f', n <= BUSES ? 0.4 : 0.3);

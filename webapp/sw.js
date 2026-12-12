@@ -4,13 +4,13 @@
    internet, cai para a cópia salva. Isso garante que o app SEMPRE atualize
    ao abrir com rede, sem ficar preso numa versão antiga.
    A comunicação com a mesa é via WebSocket e não passa por aqui. */
-const CACHE = 'mixmonitor-v17';
+const CACHE = 'mixmonitor-v18';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
   './css/styles.css',
   './js/app.js', './js/sources.js', './js/mixer-sim.js', './js/model.js',
   './js/state.js', './js/maps.js', './js/dsp.js', './js/widgets.js',
-  './js/eq-view.js', './js/ui-operator.js', './js/ui-monitor.js', './js/scenes.js',
+  './js/eq-view.js', './js/ui-operator.js', './js/ui-monitor.js', './js/scenes.js', './js/presets.js',
   './icons/icon.svg',
 ];
 

@@ -10,8 +10,17 @@ import {
 import { EqView } from './eq-view.js';
 import { CHANNELS, BUSES, FX, pad2 } from './model.js';
 import { CustomView } from './scenes.js';
+import { PRESETS, applyPreset } from './presets.js';
 // escala impressa sobre o medidor horizontal (esquerda → direita)
 const SCALE = ['Clip', '+12', '+6', '0', '-6', '-12', '-18', '-24', '-30'];
+
+// mini-aviso flutuante
+function toast(msg) {
+  const t = el('div', { class: 'toast' }, msg);
+  document.body.append(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 1700);
+}
 
 /* ---------------- uma tira de canal ----------------
    orient 'v' = retrato (fader vertical, em coluna, igual console)
@@ -438,6 +447,7 @@ export class ChannelDetail {
     const head = el('div', { class: 'detail-head' }, [
       el('button', { class: 'ico-btn', onclick: () => this.onClose() }, '✕'),
       this.badge, this.titleEl, el('span', { class: 'sp' }),
+      el('button', { class: 'preset-btn', onclick: () => this._openPresets() }, '★ Presets'),
       el('button', { class: 'ico-btn', onclick: () => this.step(-1) }, '‹'),
       el('button', { class: 'ico-btn', onclick: () => this.step(1) }, '›'),
     ]);
@@ -482,6 +492,26 @@ export class ChannelDetail {
 
   open(c) { this.ch = c; this.eqView.setChannel(c); this.setTab(this.tab); this.refresh(); }
   step(d) { const n = Math.max(1, Math.min(CHANNELS, this.ch + d)); this.open(n); }
+
+  _openPresets() {
+    const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    const grid = el('div', { class: 'pre-grid' }, PRESETS.map((p) =>
+      el('button', { class: 'pre-card', onclick: () => {
+        applyPreset(p, this.ch, this.source, this.state);
+        close(); this.setTab('eq'); toast(`Preset "${p.name}" aplicado no CH ${this.ch}`);
+      } }, [
+        el('span', { class: 'pre-ic' }, p.icon),
+        el('span', { class: 'pre-nm' }, p.name),
+        el('span', { class: 'pre-grp' }, p.grp),
+      ])));
+    const sheet = el('div', { class: 'cv-sheet' }, [
+      el('div', { class: 'cv-head' }, [el('b', {}, `Presets — CH ${this.ch}`), el('button', { class: 'cv-x', onclick: close }, '✕')]),
+      el('div', { class: 'cv-sub' }, 'Um ponto de partida de EQ, low cut, gate e compressor por instrumento. Ajuste fino depois.'),
+      grid,
+    ]);
+    const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
+    document.body.append(ov);
+  }
 
   setTab(t) {
     this.tab = t;
@@ -604,9 +634,30 @@ export class ChannelDetail {
       el('div', { class: 'section-head' }, [el('span', { class: 'st' }, 'GATE'), this.gateOnSw, reset]),
       graph,
     ]);
+    // SIDECHAIN / KEY FILTER
+    const fmtKf = (v) => (20 * Math.pow(1000, v)).toFixed(0) + ' Hz';
+    this.gKeyOn = sw('KEY FILTER', () => !!this.state.get(this._a('/gate/filter/on'), 0), (v) => this.source.send(this._a('/gate/filter/on'), [{ i: v ? 1 : 0 }]));
+    this.gKeyF = slider('FREQ', 'green', () => this.state.get(this._a('/gate/filter/f'), 0.5), (v) => this.source.send(this._a('/gate/filter/f'), [{ f: v }]), fmtKf);
+    const srcLbl = (v) => (v === 0 ? 'SELF (próprio)' : `CH ${v}`);
+    this.gKeySrcLbl = el('div', { class: 'step-val' }, srcLbl(this.state.get(this._a('/gate/keysrc'), 0)));
+    const srcSet = (d) => {
+      const v = Math.max(0, Math.min(CHANNELS, this.state.get(this._a('/gate/keysrc'), 0) + d));
+      this.source.send(this._a('/gate/keysrc'), [{ i: v }]); this.gKeySrcLbl.textContent = srcLbl(v);
+    };
+    const srcRow = el('div', { class: 'step-row' }, [
+      el('div', { class: 'lbl' }, 'SIDECHAIN'),
+      el('div', { class: 'stepper' }, [
+        el('button', { class: 'ico-btn', onclick: () => srcSet(-1) }, '‹'),
+        this.gKeySrcLbl,
+        el('button', { class: 'ico-btn', onclick: () => srcSet(1) }, '›'),
+      ]),
+    ]);
     const ctrlSec = el('div', { class: 'section' }, [
       el('div', { class: 'lbl-top' }, 'MODO'), this.gateMode,
       this.gThrs, this.gRng, this.gAtck, this.gHold, this.gDcy,
+      el('div', { class: 'lbl-top', style: { marginTop: '12px' } }, 'SIDECHAIN / KEY FILTER'),
+      el('div', { class: 'seg', style: { marginBottom: '6px' } }, [this.gKeyOn]),
+      this.gKeyF, srcRow,
     ]);
     return [graphSec, ctrlSec];
   }
@@ -641,6 +692,8 @@ export class ChannelDetail {
     this.cGain = mk('GAIN', 'mgain', 0.0, fmtMgain); this.cMix = mk('MIX', 'mix', 1, fmtMix);
     // Joelho: HARD(0) / MEDIUM(2.5) / SOFT(5) mapeados em 0..1 (lin 0..5)
     this.knee = seg([{ v: '0', t: 'HARD' }, { v: '0.5', t: 'MEDIUM' }, { v: '1', t: 'SOFT' }], () => String(Math.round(this.state.get(this._a('/dyn/knee'), 0.4) * 2) / 2), (v) => this.source.send(this._a('/dyn/knee'), [{ f: parseFloat(v) }]), true);
+    this.cDet = seg([{ v: 0, t: 'PEAK' }, { v: 1, t: 'RMS' }], () => this.state.get(this._a('/dyn/det'), 0), (v) => this.source.send(this._a('/dyn/det'), [{ i: v }]), true);
+    this.cEnv = seg([{ v: 0, t: 'LIN' }, { v: 1, t: 'LOG' }], () => this.state.get(this._a('/dyn/env'), 0), (v) => this.source.send(this._a('/dyn/env'), [{ i: v }]), true);
     const graphSec = el('div', { class: 'section' }, [
       el('div', { class: 'section-head' }, [el('span', { class: 'st' }, 'COMPRESSOR'), this.autoSw, this.compOnSw, reset]),
       graph,
@@ -648,6 +701,8 @@ export class ChannelDetail {
     const ctrlSec = el('div', { class: 'section' }, [
       this.cThrs, this.cRatio, this.cAtck, this.cRls, this.cGain, this.cMix,
       el('div', { class: 'lbl-top', style: { marginTop: '10px' } }, 'KNEE'), this.knee,
+      el('div', { class: 'lbl-top', style: { marginTop: '10px' } }, 'DETECTOR'), this.cDet,
+      el('div', { class: 'lbl-top', style: { marginTop: '10px' } }, 'ENVELOPE'), this.cEnv,
     ]);
     return [graphSec, ctrlSec];
   }
@@ -727,9 +782,16 @@ export class ChannelDetail {
       this.gAtck.refresh(this.state.get(this._a('/gate/attack'), 0.2));
       this.gHold.refresh(this.state.get(this._a('/gate/hold'), 0.5));
       this.gDcy.refresh(this.state.get(this._a('/gate/release'), 0.4));
+      if (this.gKeyOn) {
+        this.gKeyOn.refresh();
+        this.gKeyF.refresh(this.state.get(this._a('/gate/filter/f'), 0.5));
+        const ks = this.state.get(this._a('/gate/keysrc'), 0);
+        this.gKeySrcLbl.textContent = ks === 0 ? 'SELF (próprio)' : `CH ${ks}`;
+      }
       if (this._gateCv) this._drawGate();
     } else if (this.tab === 'comp' && this.compOnSw) {
       this.compOnSw.refresh(); this.autoSw.refresh(); this.knee.refresh();
+      if (this.cDet) { this.cDet.refresh(); this.cEnv.refresh(); }
       this.cThrs.refresh(this.state.get(this._a('/dyn/thr'), 0.5));
       this.cRatio.refresh(this.state.get(this._a('/dyn/ratio'), 3) / (RATIOS.length - 1));
       this.cAtck.refresh(this.state.get(this._a('/dyn/attack'), 0.2));
