@@ -12,48 +12,71 @@ import { CHANNELS, BUSES, FX, pad2 } from './model.js';
 // escala impressa sobre o medidor horizontal (esquerda → direita)
 const SCALE = ['Clip', '+12', '+6', '0', '-6', '-12', '-18', '-24', '-30'];
 
-/* ---------------- uma tira de canal (LINHA horizontal) ---------------- */
+/* ---------------- uma tira de canal ----------------
+   orient 'v' = retrato (fader vertical, em coluna, igual console)
+   orient 'h' = paisagem (linha horizontal) */
 class Strip {
   constructor(kind, index, state, source, onOpen, opts = {}) {
     this.kind = kind; this.index = index; this.state = state; this.source = source;
     this.pairLabel = opts.pairLabel || null;
+    this.orient = opts.orient || 'h';
     this.prefix = kind === 'ch' ? `/ch/${pad2(index)}`
       : kind === 'bus' ? `/bus/${pad2(index)}`
       : kind === 'fx' ? `/fxsend/${pad2(index)}`
       : kind === 'dca' ? `/dca/${index}`
       : '/lr';
     this.solo = false;
+    const vert = this.orient === 'v';
 
     this.muteBtn = el('button', { class: 'msbtn mute', onclick: (e) => { e.stopPropagation(); this._toggleMute(); } }, 'M');
     this.soloBtn = el('button', { class: 'msbtn solo', onclick: (e) => { e.stopPropagation(); this.solo = !this.solo; this.soloBtn.classList.toggle('on', this.solo); } }, 'S');
 
-    this.fader = new Fader({ vertical: false, onInput: (v) => this.source.send(`${this.prefix}/mix/fader`, [{ f: v }]) });
-    const hcls = { ch: '', bus: 'h-gold', fx: 'h-purple', dca: 'h-green', lr: 'h-red' }[kind];
+    this.fader = new Fader({ vertical: vert, onInput: (v) => this.source.send(`${this.prefix}/mix/fader`, [{ f: v }]) });
+    this.meter = new Meter({ vertical: vert, width: vert ? 10 : 300, height: vert ? 160 : 8 });
+
+    this.typeEl = el('div', { class: 'chx-type' });
+    this.nameEl = el('div', { class: 'chx-name' });
+    const finKids = this.pairLabel ? [el('span', { class: 'chx-link' }, '◎'), this.typeEl, this.nameEl] : [this.typeEl, this.nameEl];
+
+    if (vert) this._buildVertical(finKids); else this._buildHorizontal(finKids);
+
+    // abre a tela de canal tocando no rótulo (não no fader), como no modelo
+    if (kind === 'ch') { this.foot.style.cursor = 'pointer'; this.foot.addEventListener('click', () => onOpen(index)); }
+    this.update();
+  }
+
+  _buildHorizontal(finKids) {
+    const hcls = { ch: '', bus: 'h-gold', fx: 'h-purple', dca: 'h-green', lr: 'h-red' }[this.kind];
     if (hcls) this.fader.el.classList.add(hcls);
-    this.meter = new Meter({ width: 300, height: 8, vertical: false });
     this.clipEl = el('div', { class: 'chx-clip' }, [el('span', { class: 'box' })]);
     const scale = el('div', { class: 'chx-scale' }, SCALE.map((t) => el('span', {}, t)));
-
-    // escala (linha própria) · medidor · fader — igual ao AX Control
     const stack = el('div', { class: 'chx-stack' }, [
       scale,
       el('div', { class: 'chx-meter-wrap' }, [this.clipEl, el('div', { class: 'chx-meter' }, [this.meter.canvas])]),
       el('div', { class: 'chx-fader-wrap' }, [this.fader.el]),
     ]);
-
     this.dbEl = el('div', { class: 'chx-db' });
-    this.typeEl = el('div', { class: 'chx-type' });
-    this.nameEl = el('div', { class: 'chx-name' });
-    const finKids = this.pairLabel ? [el('span', { class: 'chx-link' }, '◎'), this.typeEl, this.nameEl] : [this.typeEl, this.nameEl];
     this.foot = el('div', { class: 'chx-foot' }, [el('div', { class: 'fin' }, finKids)]);
-
-    this.el = el('div', { class: 'chx ' + kind + (this.pairLabel ? ' linked' : '') }, [
+    this.el = el('div', { class: 'chx ' + this.kind + (this.pairLabel ? ' linked' : '') }, [
       el('div', { class: 'chx-ms' }, [this.muteBtn, this.soloBtn]),
       stack, this.dbEl, this.foot,
     ]);
-    // abre a tela de canal tocando no rótulo (não no fader), como no modelo
-    if (kind === 'ch') { this.foot.style.cursor = 'pointer'; this.foot.addEventListener('click', () => onOpen(index)); }
-    this.update();
+  }
+
+  _buildVertical(finKids) {
+    this.clipEl = el('div', { class: 'vclip' }, [el('span', { class: 'box' })]);
+    // escala vertical (sem "Clip": o box acima já o representa)
+    const scale = el('div', { class: 'vscale' }, SCALE.slice(1).map((t) => el('span', {}, t)));
+    const body = el('div', { class: 'vstrip-body' }, [
+      el('div', { class: 'vstrip-fader' }, [this.fader.el]),
+      el('div', { class: 'vstrip-meter' }, [this.clipEl, el('div', { class: 'vmeter-row' }, [scale, this.meter.canvas])]),
+    ]);
+    this.dbEl = el('div', { class: 'vstrip-db' });
+    this.foot = el('div', { class: 'vstrip-foot' }, [el('div', { class: 'fin' }, finKids)]);
+    this.el = el('div', { class: 'vstrip ' + this.kind + (this.pairLabel ? ' linked' : '') }, [
+      el('div', { class: 'vstrip-ms' }, [this.muteBtn, this.soloBtn]),
+      body, this.dbEl, this.foot,
+    ]);
   }
 
   _toggleMute() {
@@ -85,9 +108,10 @@ class Strip {
     this.typeEl.textContent = this._typeLabel();
     this.nameEl.textContent = s.get(`${this.prefix}/config/name`, this._defName());
     // cor do rótulo: DCA verde, Master vermelho; demais fundo branco + faixa na borda
-    if (this.kind === 'lr') { this.foot.style.background = 'var(--red)'; this.foot.style.borderLeftColor = 'var(--red)'; this.foot.classList.add('dark'); }
-    else if (this.kind === 'dca') { this.foot.style.background = 'var(--green)'; this.foot.style.borderLeftColor = 'var(--green)'; }
-    else { this.foot.style.background = '#eef2f6'; this.foot.style.borderLeftColor = this.pairLabel ? 'var(--orange)' : colorFor(s.get(`${this.prefix}/config/color`, this.index)); }
+    const edge = (c) => this.foot.style.setProperty('--edge', c);
+    if (this.kind === 'lr') { this.foot.style.background = 'var(--red)'; edge('var(--red)'); this.foot.classList.add('dark'); }
+    else if (this.kind === 'dca') { this.foot.style.background = 'var(--green)'; edge('var(--green)'); }
+    else { this.foot.style.background = '#eef2f6'; edge(this.pairLabel ? 'var(--orange)' : colorFor(s.get(`${this.prefix}/config/color`, this.index))); }
     this.muteBtn.classList.toggle('on', !on);
   }
   setMeter(v) {
@@ -111,37 +135,65 @@ export class MixerView {
       { key: 'master', label: 'MASTER', kind: 'lr', count: 1 },
     ];
 
-    // trilho lateral vertical (texto girado): gear • status • abas • logo
+    const logoSvg = '<svg viewBox="0 0 32 32" width="22" height="22" fill="none"><path d="M5 6 L16 15 L27 6 L23 6 L16 11 L9 6 Z" fill="#28b4e6"/><path d="M5 26 L16 17 L27 26 L23 26 L16 21 L9 26 Z" fill="#28b4e6"/><rect x="14.5" y="13" width="3" height="6" rx="1" fill="#28b4e6"/></svg>';
+
+    // ---- trilho lateral (PAISAGEM): gear • status • abas giradas • logo ----
     this.railGear = el('button', { class: 'rail-gear', onclick: () => this.onConfig() }, '⚙');
-    this.railDot = el('span', { class: 'd' });
-    this.railStatus = el('div', { class: 'rail-status' }, [this.railDot, el('span', { class: 't' }, 'procurando…')]);
-    this.tabsEl = el('div', { class: 'rail-tabs' }, this.groups.map((g) => {
-      g._tab = el('button', { class: 'rail-tab', onclick: () => this.setGroup(g.key) }, g.label);
-      return g._tab;
+    this.railStatus = el('div', { class: 'rail-status' }, [el('span', { class: 'd' }), el('span', { class: 't' }, 'procurando…')]);
+    this.railTabsEl = el('div', { class: 'rail-tabs' }, this.groups.map((g) => {
+      g._railTab = el('button', { class: 'rail-tab', onclick: () => this.setGroup(g.key) }, g.label);
+      return g._railTab;
     }));
-    const logo = el('div', { class: 'rail-logo' });
-    logo.innerHTML = '<svg viewBox="0 0 32 32" width="22" height="22" fill="none"><path d="M5 6 L16 15 L27 6 L23 6 L16 11 L9 6 Z" fill="#28b4e6"/><path d="M5 26 L16 17 L27 26 L23 26 L16 21 L9 26 Z" fill="#28b4e6"/><rect x="14.5" y="13" width="3" height="6" rx="1" fill="#28b4e6"/></svg>';
-    this.railEl = el('div', { class: 'mix-rail' }, [this.railGear, this.railStatus, this.tabsEl, logo]);
+    const railLogo = el('div', { class: 'rail-logo' }); railLogo.innerHTML = logoSvg;
+    this.railEl = el('div', { class: 'mix-rail' }, [this.railGear, this.railStatus, this.railTabsEl, railLogo]);
+
+    // ---- cabeçalho de topo (RETRATO): logo • status • gear + abas ----
+    const topLogo = el('div', { class: 'mt-logo' }); topLogo.innerHTML = logoSvg;
+    this.topStatus = el('div', { class: 'mt-status' }, [el('span', { class: 'd' }), el('span', { class: 't' }, 'procurando…')]);
+    const topGear = el('button', { class: 'mt-gear', onclick: () => this.onConfig() }, '⚙');
+    this.topTabsEl = el('div', { class: 'mix-tabs' }, this.groups.map((g) => {
+      g._topTab = el('button', { class: 'mix-tab', onclick: () => this.setGroup(g.key) }, g.label);
+      return g._topTab;
+    }));
+    this.mixTop = el('div', { class: 'mix-top' }, [
+      el('div', { class: 'mt-head' }, [topLogo, el('div', { class: 'mt-title' }, 'AX·Mix'), this.topStatus, topGear]),
+      this.topTabsEl,
+    ]);
 
     this.stripsEl = el('div', { class: 'mixer-strips' });
-    this.el = el('div', { class: 'mixer' }, [this.railEl, this.stripsEl]);
+    this.el = el('div', { class: 'mixer' }, [this.mixTop, this.railEl, this.stripsEl]);
+
+    // orientação: retrato = faders verticais (console) · paisagem = linhas
+    this.mq = window.matchMedia('(orientation: portrait)');
+    this.orient = this.mq.matches ? 'v' : 'h';
+    this._onMq = () => { const o = this.mq.matches ? 'v' : 'h'; if (o !== this.orient) { this.orient = o; this.render(); } };
+    if (this.mq.addEventListener) this.mq.addEventListener('change', this._onMq);
+    else if (this.mq.addListener) this.mq.addListener(this._onMq);
 
     this.state.subscribeAny((address) => this._onChange(address));
     this.render();
   }
 
   _curGroup() { return this.groups.find((g) => g.key === this.group); }
-  _recalc() { /* mantido por compatibilidade: layout agora é vertical e flexível */ }
+  _recalc() { const o = this.mq && this.mq.matches ? 'v' : 'h'; if (o !== this.orient) { this.orient = o; this.render(); } }
 
   setStatus(ok, text) {
-    this.railStatus.classList.toggle('ok', !!ok);
-    this.railStatus.querySelector('.t').textContent = text || (ok ? 'Conectado' : 'procurando…');
+    const t = text || (ok ? 'Conectado' : 'procurando…');
+    for (const s of [this.railStatus, this.topStatus]) {
+      s.classList.toggle('ok', !!ok);
+      s.querySelector('.t').textContent = t;
+    }
   }
 
   setGroup(key) { if (this.group === key) return; this.group = key; this.render(); }
 
   render() {
-    for (const g of this.groups) g._tab.classList.toggle('active', g.key === this.group);
+    for (const g of this.groups) {
+      g._railTab.classList.toggle('active', g.key === this.group);
+      g._topTab.classList.toggle('active', g.key === this.group);
+    }
+    this.el.classList.toggle('vmode', this.orient === 'v');
+    this.el.classList.toggle('hmode', this.orient === 'h');
     const g = this._curGroup();
 
     this.stripsEl.innerHTML = '';
@@ -153,7 +205,7 @@ export class MixerView {
       if (linkPrefix && i % 2 === 1 && i + 1 <= g.count && this.state.get(`/config/${linkPrefix}/${i}-${i + 1}`, 0)) {
         pairLabel = `${i}&${i + 1}`; step = 2;
       }
-      const st = new Strip(g.kind, g.kind === 'lr' ? 1 : i, this.state, this.source, (c) => this.onOpenDetail(c), { pairLabel });
+      const st = new Strip(g.kind, g.kind === 'lr' ? 1 : i, this.state, this.source, (c) => this.onOpenDetail(c), { pairLabel, orient: this.orient });
       if (st.kind === 'ch' && st.index === this.selected) st.el.classList.add('selected');
       this.visible.push(st);
       this.stripsEl.append(st.el);

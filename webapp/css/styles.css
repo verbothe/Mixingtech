@@ -104,7 +104,11 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .nav-item.active{color:var(--cyan)}
 
 /* ====================== Mixer (linhas horizontais) ====================== */
-.mixer{height:100%;display:flex;flex-direction:row;min-height:0;background:var(--bg)}
+.mixer{height:100%;display:flex;min-height:0;background:var(--bg)}
+.mixer.hmode{flex-direction:row}
+.mixer.vmode{flex-direction:column}
+.mixer.vmode .mix-rail{display:none}
+.mixer.hmode .mix-top{display:none}
 
 /* trilho lateral: gear (topo) • status • abas giradas • logo (base) */
 .mix-rail{flex:none;width:36px;display:flex;flex-direction:column;align-items:center;gap:8px;
@@ -115,17 +119,63 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
   font-size:11px;color:var(--muted);font-weight:600}
 .rail-status .d{width:7px;height:7px;border-radius:50%;background:var(--muted)}
 .rail-status.ok{color:var(--green)}.rail-status.ok .d{background:var(--green)}
-.rail-tabs{flex:1;display:flex;flex-direction:column-reverse;align-items:center;justify-content:flex-start;gap:2px;min-height:0}
+.rail-tabs{flex:1;display:flex;flex-direction:column-reverse;align-items:center;justify-content:center;gap:2px;min-height:0}
 .rail-tab{writing-mode:vertical-rl;transform:rotate(180deg);color:var(--muted);font-weight:700;
   font-size:13px;letter-spacing:.5px;padding:10px 4px;position:relative}
 .rail-tab.active{color:var(--cyan)}
 .rail-tab.active::after{content:"";position:absolute;right:1px;top:20%;bottom:20%;width:3px;border-radius:2px;background:var(--cyan)}
 .rail-logo{margin-top:6px;opacity:.9}
 
-/* lista de tiras (rola na vertical) */
-.mixer-strips{flex:1;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;
-  display:flex;flex-direction:column;gap:1px;background:var(--line);
+/* lista de tiras: PAISAGEM rola na vertical (linhas), RETRATO na horizontal (colunas) */
+.mixer-strips{flex:1;min-width:0;min-height:0;display:flex;background:var(--line)}
+.mixer.hmode .mixer-strips{flex-direction:column;gap:1px;overflow-y:auto;overflow-x:hidden;
   padding-bottom:env(safe-area-inset-bottom)}
+.mixer.vmode .mixer-strips{flex-direction:row;gap:1px;overflow-x:auto;overflow-y:hidden;
+  padding-right:env(safe-area-inset-right)}
+
+/* ---- cabeçalho de topo (RETRATO) ---- */
+.mix-top{flex:none;background:var(--bg);border-bottom:1px solid var(--line);
+  padding-top:env(safe-area-inset-top)}
+.mt-head{display:flex;align-items:center;gap:10px;padding:10px 14px 2px}
+.mt-logo{display:flex}
+.mt-title{font-weight:800;font-size:16px;color:#fff;letter-spacing:.3px}
+.mt-status{display:flex;align-items:center;gap:6px;margin-left:auto;font-size:12px;color:var(--muted);font-weight:600}
+.mt-status .d{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.mt-status.ok{color:var(--green)}.mt-status.ok .d{background:var(--green)}
+.mt-gear{font-size:18px;color:var(--muted);width:30px;height:30px}
+.mix-tabs{display:flex;align-items:stretch;gap:0;overflow-x:auto;padding:0 8px}
+.mix-tab{flex:none;color:var(--muted);font-weight:700;font-size:13px;letter-spacing:.4px;
+  padding:10px 12px 9px;position:relative;white-space:nowrap}
+.mix-tab.active{color:var(--cyan)}
+.mix-tab.active::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:2px;background:var(--cyan)}
+
+/* ---- tira vertical (RETRATO, estilo console) ---- */
+.vstrip{flex:none;width:92px;display:flex;flex-direction:column;background:var(--bg2);
+  border-right:1px solid var(--line)}
+.vstrip.selected{outline:1.5px solid var(--cyan);outline-offset:-1.5px}
+.vstrip-ms{flex:none;display:flex;gap:5px;padding:8px 8px 4px}
+.vstrip-ms .msbtn{flex:1;height:26px}
+.vstrip-body{flex:1;min-height:0;display:flex;gap:4px;padding:6px 8px;justify-content:center}
+.vstrip-fader{flex:none;width:30px;display:flex;justify-content:center}
+.vstrip-fader .fader.vertical{width:30px;height:100%}
+.vstrip-meter{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:0}
+.vclip{flex:none;width:16px;height:8px;border-radius:2px;background:#2a1414}
+.vclip.on{background:var(--red)}
+.vmeter-row{flex:1;min-height:0;display:flex;gap:2px;align-items:stretch}
+.vscale{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;padding:1px 0}
+.vscale span{font-size:7px;color:rgba(230,238,245,.42);line-height:1;font-variant-numeric:tabular-nums}
+.vstrip-meter canvas{width:10px!important;height:100%!important;border-radius:2px;display:block}
+.vstrip-db{flex:none;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:var(--txt);
+  padding:3px 2px;margin:0 8px 6px;background:var(--panel);border-radius:6px}
+.vstrip-foot{flex:none;background:#eef2f6;color:#0a0d12;border-top:4px solid var(--edge,var(--line2));
+  padding:7px 4px;text-align:center;min-height:42px;display:flex;align-items:center;justify-content:center}
+.vstrip-foot .fin{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.05}
+.vstrip-foot .chx-type{font-size:9px;color:#5a6472;white-space:nowrap}
+.vstrip-foot .chx-name{font-size:12px;font-weight:800;color:#0a0d12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:82px}
+.vstrip-foot.dark{background:var(--red);color:#fff}
+.vstrip-foot.dark .chx-type{color:rgba(255,255,255,.85)}
+.vstrip-foot.dark .chx-name{color:#fff}
+.vstrip-foot .chx-link{color:var(--orange);font-size:12px;font-weight:700}
 
 /* uma tira = uma LINHA */
 .chx{flex:none;background:var(--bg2);display:flex;align-items:stretch;min-height:78px;
@@ -153,7 +203,7 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .chx-db{flex:none;width:52px;display:flex;align-items:center;justify-content:flex-end;padding-right:6px;
   font-size:12px;font-variant-numeric:tabular-nums;color:var(--txt);white-space:nowrap}
 .chx-foot{flex:none;width:58px;display:flex;align-items:center;justify-content:center;
-  border-left:4px solid var(--line2);background:#eef2f6;color:#0a0d12}
+  border-left:4px solid var(--edge,var(--line2));background:#eef2f6;color:#0a0d12}
 .chx-foot .fin{writing-mode:vertical-rl;transform:rotate(180deg);display:flex;gap:5px;align-items:center}
 .chx-foot .chx-type{font-size:9.5px;color:#5a6472;line-height:1;white-space:nowrap}
 .chx-foot .chx-name{font-size:13px;font-weight:800;white-space:nowrap;line-height:1;color:#0a0d12}
