@@ -1,7 +1,7 @@
 // eq-view.js — gráfico de EQ em canvas com RTA (espectro) ao fundo e bandas
 // arrastáveis. Arrastar um ponto muda frequência (x) e ganho (y) da banda.
 
-import { el, clamp } from './widgets.js';
+import { el, clamp, SETTINGS } from './widgets.js';
 import { eqFreqHz, hzToEqFreq, eqGainDb, dbToEqGain } from './maps.js';
 import { channelEqDb } from './dsp.js';
 
@@ -88,21 +88,25 @@ export class EqView {
     // fundo
     ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, 0, this.W, this.H);
 
-    // RTA ao fundo
-    if (this.rta && this.rta.values) {
+    // RTA ao fundo (on/estilo/cor conforme preferências)
+    if (SETTINGS.rta && this.rta && this.rta.values) {
       const vals = this.rta.values, freqs = this.rta.freqs;
-      const ch = this._chObj();
-      ctx.fillStyle = 'rgba(56,189,248,0.22)';
-      ctx.beginPath(); ctx.moveTo(0, this.H);
-      for (let i = 0; i < vals.length; i++) {
-        // molda o espectro pela curva de EQ do canal (RTA "pós-EQ")
-        const eqDb = channelEqDb(ch, freqs[i]);
-        const shaped = clamp(vals[i] * Math.pow(10, eqDb / 20) / 2, 0, 1);
-        const x = this._x(freqs[i]);
-        const y = this.H - shaped * this.H * 0.95;
-        ctx.lineTo(x, y);
+      const col = SETTINGS.rtaColor || '#28b4e6';
+      const yOf = (i) => this.H - clamp(vals[i], 0, 1) * this.H * 0.95;
+      if (SETTINGS.rtaStyle === 'bars') {
+        ctx.fillStyle = this._rgba(col, 0.5);
+        const bw = Math.max(1, this.W / vals.length - 1);
+        for (let i = 0; i < vals.length; i++) { const y = yOf(i); ctx.fillRect(this._x(freqs[i]) - bw / 2, y, bw, this.H - y); }
+      } else if (SETTINGS.rtaStyle === 'line') {
+        ctx.strokeStyle = this._rgba(col, 0.9); ctx.lineWidth = 1.5; ctx.beginPath();
+        for (let i = 0; i < vals.length; i++) { const x = this._x(freqs[i]); const y = yOf(i); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+        ctx.stroke();
+      } else { // area
+        ctx.fillStyle = this._rgba(col, 0.22);
+        ctx.beginPath(); ctx.moveTo(0, this.H);
+        for (let i = 0; i < vals.length; i++) ctx.lineTo(this._x(freqs[i]), yOf(i));
+        ctx.lineTo(this.W, this.H); ctx.closePath(); ctx.fill();
       }
-      ctx.lineTo(this.W, this.H); ctx.closePath(); ctx.fill();
     }
 
     // grade dB
@@ -147,5 +151,11 @@ export class EqView {
   _chObj() {
     const c = this.state.channel(this.ch);
     return { eqOn: c.eqOn, hpOn: c.hpOn, hpf: c.hpf, bands: c.bands };
+  }
+
+  _rgba(hex, a) {
+    const h = hex.replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map((x) => x + x).join('') : h, 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
   }
 }

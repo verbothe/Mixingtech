@@ -4,10 +4,10 @@ import { makeSource } from './sources.js';
 import { MixerState } from './state.js';
 import { MixerView, ChannelDetail } from './ui-operator.js';
 import { MonitorView } from './ui-monitor.js';
-import { el } from './widgets.js';
+import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v8 · 2026-12-12';
+export const APP_VERSION = 'v9 · 2026-12-12';
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
@@ -152,6 +152,28 @@ class App {
     if (this.mixer && this.mixer.setSelected) this.mixer.setSelected(null);
   }
 
+  // ---- controles reutilizáveis da Config ----
+  _cfgSwitch(label, get, set) {
+    const knob = el('span', { class: 'knob' });
+    const b = el('button', { class: 'sw' + (get() ? ' on' : '') }, [el('span', {}, label), knob]);
+    b.addEventListener('click', () => { set(!get()); b.classList.toggle('on', get()); saveSettings(); });
+    return b;
+  }
+  _cfgSeg(options, get, set) {
+    const wrap = el('div', { class: 'seg neutral' });
+    const btns = {};
+    const refresh = () => { for (const k of Object.keys(btns)) btns[k].classList.toggle('on', String(k) === String(get())); };
+    for (const o of options) {
+      const btn = el('button', { onclick: () => { set(o.v); refresh(); saveSettings(); } }, o.t);
+      btns[o.v] = btn; wrap.append(btn);
+    }
+    refresh();
+    return wrap;
+  }
+  _cfgRow(label, control) {
+    return el('div', { class: 'cfg-row' }, [el('div', { class: 'cfg-lbl' }, label), control]);
+  }
+
   _buildConfig() {
     const st = this._status;
     const installBtn = el('button', { class: 'btn' }, 'Instalar na tela de início');
@@ -159,14 +181,58 @@ class App {
     if (!this._installEvent) installBtn.style.display = 'none';
     const trocar = el('button', { class: 'btn' }, 'Trocar conexão');
     trocar.addEventListener('click', () => this._disconnect());
-    return el('div', { class: 'config' }, [
+
+    // MEDIÇÃO
+    const medicao = el('div', { class: 'cfg-card' }, [
+      el('div', { class: 'cfg-head' }, 'MEDIÇÃO'),
+      this._cfgRow('Escala dos meters', this._cfgSeg(
+        [{ v: 'dbnom', t: 'dB nominal' }, { v: 'dbfs', t: 'dBFS' }],
+        () => SETTINGS.meterScale, (v) => { SETTINGS.meterScale = v; })),
+      this._cfgRow('Peak Hold', this._cfgSwitch('', () => SETTINGS.peakHold, (v) => { SETTINGS.peakHold = v; })),
+      this._cfgRow('Tempo de retenção', this._cfgSeg(
+        [{ v: 2000, t: '2s' }, { v: 4000, t: '4s' }, { v: 6000, t: '6s' }],
+        () => SETTINGS.peakMs, (v) => { SETTINGS.peakMs = v; })),
+    ]);
+
+    // RTA
+    const colors = ['#28b4e6', '#9aa6b4', '#3b82f6', '#9b7ce0', '#d8b23c', '#ec4899', '#35c94a'];
+    const swatchWrap = el('div', { class: 'rta-colors' }, colors.map((c) => {
+      const s = el('button', { class: 'swatch' + (SETTINGS.rtaColor === c ? ' on' : ''), style: { background: c } });
+      s.addEventListener('click', () => { SETTINGS.rtaColor = c; saveSettings(); for (const n of swatchWrap.children) n.classList.toggle('on', n === s); });
+      return s;
+    }));
+    const rta = el('div', { class: 'cfg-card' }, [
+      el('div', { class: 'cfg-head' }, 'ANALISADOR DE ESPECTRO (RTA)'),
+      this._cfgRow('Mostrar RTA', this._cfgSwitch('', () => SETTINGS.rta, (v) => { SETTINGS.rta = v; })),
+      this._cfgRow('Estilo', this._cfgSeg(
+        [{ v: 'area', t: 'Área' }, { v: 'bars', t: 'Barras' }, { v: 'line', t: 'Linha' }],
+        () => SETTINGS.rtaStyle, (v) => { SETTINGS.rtaStyle = v; })),
+      this._cfgRow('Cor', swatchWrap),
+    ]);
+
+    // DELAY
+    const delay = el('div', { class: 'cfg-card' }, [
+      el('div', { class: 'cfg-head' }, 'DELAY'),
+      this._cfgRow('Unidade', this._cfgSeg(
+        [{ v: 'ms', t: 'Milissegundos' }, { v: 'm', t: 'Metros' }],
+        () => SETTINGS.delayUnit, (v) => { SETTINGS.delayUnit = v; })),
+      el('p', { class: 'muted small' }, 'Edição do delay de saída da mesa é adicionada após confirmar o endereço OSC na sua XR18.'),
+    ]);
+
+    // CONEXÃO
+    const conexao = el('div', { class: 'cfg-card' }, [
+      el('div', { class: 'cfg-head' }, 'CONEXÃO'),
       el('div', { class: 'kv' }, [el('b', {}, 'Modo'), el('span', {}, this.mode === 'offline' ? 'Offline (Demo)' : 'Ao vivo')]),
       el('div', { class: 'kv' }, [el('b', {}, 'Mesa'), el('span', {}, st.model || st.mixer || '—')]),
       el('div', { class: 'kv' }, [el('b', {}, 'Estado'), el('span', {}, st.connected || st.offline ? 'conectado' : 'sem conexão')]),
       installBtn, trocar,
+      el('div', { class: 'kv' }, [el('b', {}, 'Versão'), el('span', {}, APP_VERSION)]),
+    ]);
+
+    return el('div', { class: 'config' }, [
+      medicao, rta, delay, conexao,
       el('p', { class: 'muted small' }, 'Mix·Monitor — controlador para Behringer X-Air. Uso local pela ponte; a demo roda sem mesa.'),
       this._installHint(),
-      el('div', { class: 'kv' }, [el('b', {}, 'Versão'), el('span', {}, APP_VERSION)]),
     ]);
   }
 

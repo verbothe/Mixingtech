@@ -55,3 +55,48 @@ export function meterDb(v) {
   if (v <= 0) return -90;
   return 20 * Math.log10(v);
 }
+
+/* =============================================================== *
+ *  Conversões exatas do X-Air (iguais à biblioteca xair-api).
+ *  lin: linear entre min..max;  log: logarítmica entre min..max.
+ *  *Get: normalizado(0..1) -> unidade real;  *Set: unidade -> 0..1.
+ * =============================================================== */
+export const linGet = (min, max, v) => min + (max - min) * v;
+export const linSet = (min, max, v) => (v - min) / (max - min);
+export const logGet = (min, max, v) => min * Math.exp(Math.log(max / min) * v);
+export const logSet = (min, max, v) => Math.log(v / min) / Math.log(max / min);
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+/* ---- Pré-amp ---- */
+// Ganho do head-amp: -12..+60 dB (linear)
+export const gainDb = (v) => linGet(-12, 60, v);
+export const dbToGain = (db) => clamp01(linSet(-12, 60, db));
+export const fmtGain = (v) => { const d = gainDb(v); return (d >= 0 ? '+' : '') + d.toFixed(1); };
+// Low-cut: 20..400 Hz (log)
+export const hpfHz = (v) => logGet(20, 400, v);
+export const hzToHpf = (hz) => clamp01(logSet(20, 400, hz));
+export const fmtHpf = (v) => Math.round(hpfHz(v)) + ' Hz';
+
+/* ---- Gate ---- */
+export const gateThrDb = (v) => linGet(-80, 0, v);
+export const fmtGateThr = (v) => gateThrDb(v).toFixed(0) + ' dB';
+export const gateRangeDb = (v) => linGet(3, 60, v);
+export const fmtGateRange = (v) => gateRangeDb(v).toFixed(0) + ' dB';
+export const msLin = (v) => linGet(0, 120, v);              // attack 0..120 ms
+export const fmtAtk = (v) => msLin(v).toFixed(0) + ' ms';
+export const holdMs = (v) => logGet(0.02, 2000, v);         // hold 0.02..2000 ms
+export const fmtHold = (v) => { const m = holdMs(v); return (m < 100 ? m.toFixed(m < 10 ? 1 : 0) : Math.round(m)) + ' ms'; };
+export const relMs = (v) => logGet(5, 4000, v);            // release 5..4000 ms
+export const fmtRel = (v) => Math.round(relMs(v)) + ' ms';
+
+/* ---- Compressor / dinâmica ---- */
+export const compThrDb = (v) => linGet(-60, 0, v);
+export const fmtCompThr = (v) => compThrDb(v).toFixed(0) + ' dB';
+export const RATIOS = [1.1, 1.3, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0, 10, 20, 100];
+export const fmtRatio = (i) => { const r = RATIOS[Math.max(0, Math.min(RATIOS.length - 1, Math.round(i)))]; return (Number.isInteger(r) ? r : r.toFixed(1)) + ':1'; };
+export const mgainDb = (v) => linGet(0, 24, v);
+export const fmtMgain = (v) => '+' + mgainDb(v).toFixed(1);
+export const mixPct = (v) => linGet(0, 100, v);
+export const fmtMix = (v) => Math.round(mixPct(v)) + '%';
+export const kneeIdx = (v) => Math.round(linGet(0, 5, v));
+export const kneeToNorm = (k) => clamp01(linSet(0, 5, k));

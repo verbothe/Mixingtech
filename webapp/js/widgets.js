@@ -21,6 +21,24 @@ export function el(tag, props = {}, children = []) {
 
 export const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 
+/* Preferências do app (afetam medidores e RTA de verdade). Persistem no aparelho. */
+export const SETTINGS = {
+  peakHold: true,    // mostra a linha de pico
+  peakMs: 2000,      // tempo de retenção do pico
+  meterScale: 'dbnom', // 'dbnom' | 'dbfs' (rótulo apenas)
+  rta: true,         // desenha o RTA atrás do EQ
+  rtaStyle: 'area',  // 'area' | 'bars' | 'line'
+  rtaColor: '#28b4e6',
+  delayUnit: 'ms',   // 'ms' | 'm'
+};
+try {
+  const saved = JSON.parse(localStorage.getItem('xair.settings') || '{}');
+  Object.assign(SETTINGS, saved);
+} catch (_) {}
+export function saveSettings() {
+  try { localStorage.setItem('xair.settings', JSON.stringify(SETTINGS)); } catch (_) {}
+}
+
 /** Paleta de cores de canal (inspirada em consoles digitais; cores próprias). */
 export const CHANNEL_COLORS = [
   '#6b7280', '#ef4444', '#22c55e', '#eab308', '#3b82f6', '#ec4899',
@@ -116,7 +134,8 @@ export class Meter {
     const W = this.canvas.width, H = this.canvas.height;
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#05080c'; ctx.fillRect(0, 0, W, H);
-    if (performance.now() - this._peakT > 900) this.peak = Math.max(this.level, this.peak - 0.01);
+    if (!SETTINGS.peakHold) this.peak = this.level;
+    else if (performance.now() - this._peakT > (SETTINGS.peakMs || 2000)) this.peak = Math.max(this.level, this.peak - 0.01);
     // verde na maior parte, amarelo/laranja perto do fim, vermelho no clip (estilo AX)
     const stops = (g) => { g.addColorStop(0.0, '#2ea043'); g.addColorStop(0.72, '#3fd14d'); g.addColorStop(0.86, '#d7c23a'); g.addColorStop(0.95, '#e8902f'); g.addColorStop(1.0, '#e8433f'); return g; };
     if (this.vertical) {

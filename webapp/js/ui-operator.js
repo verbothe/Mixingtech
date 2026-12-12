@@ -2,18 +2,21 @@
 // (INPUT/EQ/GATE/COMP/SENDS). Visual inspirado no AX Control. Tela estática.
 
 import { el, Fader, Meter, colorFor } from './widgets.js';
-import { fmtDb, fmtHz } from './maps.js';
+import {
+  fmtDb, fmtHz, fmtPan, fmtGain, fmtHpf,
+  fmtGateThr, fmtGateRange, fmtAtk, fmtHold, fmtRel,
+  fmtCompThr, fmtRatio, fmtMgain, fmtMix, RATIOS,
+} from './maps.js';
 import { EqView } from './eq-view.js';
-import { CHANNELS, BUSES, pad2 } from './model.js';
-
-const FX = 4;            // buses de FX
+import { CHANNELS, BUSES, FX, pad2 } from './model.js';
 // escala impressa sobre o medidor horizontal (esquerda → direita)
 const SCALE = ['Clip', '+12', '+6', '0', '-6', '-12', '-18', '-24', '-30'];
 
 /* ---------------- uma tira de canal (LINHA horizontal) ---------------- */
 class Strip {
-  constructor(kind, index, state, source, onOpen) {
+  constructor(kind, index, state, source, onOpen, opts = {}) {
     this.kind = kind; this.index = index; this.state = state; this.source = source;
+    this.pairLabel = opts.pairLabel || null;
     this.prefix = kind === 'ch' ? `/ch/${pad2(index)}`
       : kind === 'bus' ? `/bus/${pad2(index)}`
       : kind === 'fx' ? `/fxsend/${pad2(index)}`
@@ -43,9 +46,10 @@ class Strip {
     this.dbEl = el('div', { class: 'chx-db' });
     this.typeEl = el('div', { class: 'chx-type' });
     this.nameEl = el('div', { class: 'chx-name' });
-    this.foot = el('div', { class: 'chx-foot' }, [el('div', { class: 'fin' }, [this.typeEl, this.nameEl])]);
+    const finKids = this.pairLabel ? [el('span', { class: 'chx-link' }, '◎'), this.typeEl, this.nameEl] : [this.typeEl, this.nameEl];
+    this.foot = el('div', { class: 'chx-foot' }, [el('div', { class: 'fin' }, finKids)]);
 
-    this.el = el('div', { class: 'chx ' + kind }, [
+    this.el = el('div', { class: 'chx ' + kind + (this.pairLabel ? ' linked' : '') }, [
       el('div', { class: 'chx-ms' }, [this.soloBtn, this.muteBtn]),
       stack, this.dbEl, this.foot,
     ]);
@@ -60,6 +64,7 @@ class Strip {
   }
 
   _typeLabel() {
+    if (this.pairLabel) return (this.kind === 'ch' ? 'CH ' : this.kind === 'bus' ? 'AUX ' : '') + this.pairLabel;
     return this.kind === 'ch' ? `CH ${this.index}`
       : this.kind === 'bus' ? `AUX ${this.index}`
       : this.kind === 'fx' ? `FX ${this.index}`
@@ -84,7 +89,7 @@ class Strip {
     // cor do rótulo: DCA verde, Master vermelho; demais fundo branco + faixa na borda
     if (this.kind === 'lr') { this.foot.style.background = 'var(--red)'; this.foot.style.borderLeftColor = 'var(--red)'; this.foot.classList.add('dark'); }
     else if (this.kind === 'dca') { this.foot.style.background = 'var(--green)'; this.foot.style.borderLeftColor = 'var(--green)'; }
-    else { this.foot.style.background = '#eef2f6'; this.foot.style.borderLeftColor = colorFor(s.get(`${this.prefix}/config/color`, this.index)); }
+    else { this.foot.style.background = '#eef2f6'; this.foot.style.borderLeftColor = this.pairLabel ? 'var(--orange)' : colorFor(s.get(`${this.prefix}/config/color`, this.index)); }
     this.muteBtn.classList.toggle('on', !on);
   }
   setMeter(v) {
@@ -143,11 +148,18 @@ export class MixerView {
 
     this.stripsEl.innerHTML = '';
     this.visible = [];
-    for (let i = 1; i <= g.count; i++) {
-      const st = new Strip(g.kind, g.kind === 'lr' ? 1 : i, this.state, this.source, (c) => this.onOpenDetail(c));
+    const linkPrefix = g.kind === 'ch' ? 'chlink' : g.kind === 'bus' ? 'buslink' : null;
+    let i = 1;
+    while (i <= g.count) {
+      let pairLabel = null, step = 1;
+      if (linkPrefix && i % 2 === 1 && i + 1 <= g.count && this.state.get(`/config/${linkPrefix}/${i}-${i + 1}`, 0)) {
+        pairLabel = `${i}&${i + 1}`; step = 2;
+      }
+      const st = new Strip(g.kind, g.kind === 'lr' ? 1 : i, this.state, this.source, (c) => this.onOpenDetail(c), { pairLabel });
       if (st.kind === 'ch' && st.index === this.selected) st.el.classList.add('selected');
       this.visible.push(st);
       this.stripsEl.append(st.el);
+      i += step;
     }
     // painel do MASTER (LINK L&R + MUTE 1-4) abaixo da tira
     if (this.group === 'master') {
@@ -168,14 +180,22 @@ export class MixerView {
   }
 
   _onChange(address) {
+    if (address.indexOf('/config/chlink/') === 0 || address.indexOf('/config/buslink/') === 0) { this.render(); return; }
     for (const st of this.visible) if (address.startsWith(st.prefix + '/')) st.update();
   }
 
+  // Mapeia o banco 1 do X-Air (40 valores) para cada tira.
+  // canais 1..16 -> 0..15 | AUX L/R 16,17 | FX ret 18..25 | buses 1..6 -> 26..31
+  // | FX sends 1..4 -> 32..35 | Main L/R 36,37 | monitor 38,39. DCA não tem meter.
   setMeters(values) {
+    const at = (i) => values[i] || 0;
     for (const st of this.visible) {
-      if (st.kind === 'ch') st.setMeter(values[st.index - 1] || 0);
-      else if (st.kind === 'lr') { let m = 0; for (let i = 0; i < values.length; i++) m = Math.max(m, values[i]); st.setMeter(m * 0.85); }
-      else st.setMeter((values[st.index - 1] || 0) * 0.6);
+      let v = 0;
+      if (st.kind === 'ch') v = at(st.index - 1);
+      else if (st.kind === 'bus') v = at(26 + st.index - 1);
+      else if (st.kind === 'fx') v = at(32 + st.index - 1);
+      else if (st.kind === 'lr') v = Math.max(at(36), at(37));
+      st.setMeter(v);
     }
   }
   draw() { for (const st of this.visible) st.meter.draw(); }
@@ -241,7 +261,11 @@ export class ChannelDetail {
     const foot = el('div', { class: 'dfoot' }, [this.footMute, this.footSolo, this.footFader.el, this.footDb]);
 
     this.el = el('div', { class: 'detail-screen' }, [head, tabs, this.bodyEl, foot]);
-    this.state.subscribeAny((address) => { if (address.startsWith(`/ch/${pad2(this.ch)}`)) this.refresh(); });
+    this.state.subscribeAny((address) => {
+      if (address.startsWith(`/ch/${pad2(this.ch)}`)
+        || address.startsWith(`/headamp/${pad2(this.ch)}`)
+        || address.indexOf('/config/chlink/') === 0) this.refresh();
+    });
   }
 
   _a(suf) { return `/ch/${pad2(this.ch)}${suf}`; }
@@ -263,21 +287,35 @@ export class ChannelDetail {
   }
 
   // ---------------- INPUT ----------------
+  _ha(suf) { return `/headamp/${pad2(this.ch)}${suf}`; }
   _buildInput() {
-    this.gainRow = slider('GAIN', '', () => this.state.get(this._a('/preamp/gain'), 0.6), (v) => this.source.send(this._a('/preamp/gain'), [{ f: v }]), (v) => ((v * 60 - 12) >= 0 ? '+' : '') + (v * 60 - 12).toFixed(1));
-    this.panRow = slider('PAN', '', () => this.state.get(this._a('/mix/pan'), 0.5), (v) => this.source.send(this._a('/mix/pan'), [{ f: v }]), (v) => Math.abs(v - 0.5) < 0.02 ? 'C' : (v < 0.5 ? 'L' + Math.round((0.5 - v) * 200) : 'R' + Math.round((v - 0.5) * 200)));
-    this.v48 = sw('48v', () => !!this.state.get(this._a('/preamp/phantom'), 0), (v) => this.source.send(this._a('/preamp/phantom'), [{ i: v ? 1 : 0 }]));
+    // Ganho fica no head-amp (/headamp/NN/gain), -12..+60 dB
+    this.gainRow = slider('GAIN', '', () => this.state.get(this._ha('/gain'), 0.3), (v) => this.source.send(this._ha('/gain'), [{ f: v }]), fmtGain);
+    this.panRow = slider('PAN', '', () => this.state.get(this._a('/mix/pan'), 0.5), (v) => this.source.send(this._a('/mix/pan'), [{ f: v }]), fmtPan);
+    this.v48 = sw('48v', () => !!this.state.get(this._ha('/phantom'), 0), (v) => this.source.send(this._ha('/phantom'), [{ i: v ? 1 : 0 }]));
     this.vphase = sw('Ø', () => !!this.state.get(this._a('/preamp/invert'), 0), (v) => this.source.send(this._a('/preamp/invert'), [{ i: v ? 1 : 0 }]));
+    // Low-cut (corta graves): liga/desliga + frequência 20..400 Hz
+    this.lcOn = sw('LOW CUT', () => !!this.state.get(this._a('/preamp/hpon'), 0), (v) => this.source.send(this._a('/preamp/hpon'), [{ i: v ? 1 : 0 }]));
+    this.hpfRow = slider('FREQ', '', () => this.state.get(this._a('/preamp/hpf'), 0), (v) => this.source.send(this._a('/preamp/hpf'), [{ f: v }]), fmtHpf);
+    this.toMain = sw('Main L/R', () => !!this.state.get(this._a('/mix/lr'), 1), (v) => this.source.send(this._a('/mix/lr'), [{ i: v ? 1 : 0 }]));
+    // Link estéreo do par (ex.: CH 7 & 8)
+    const odd = this.ch % 2 === 1 ? this.ch : this.ch - 1;
+    this.linkAddr = `/config/chlink/${odd}-${odd + 1}`;
+    this.linkSw = sw(`LINK ${odd}–${odd + 1}`, () => !!this.state.get(this.linkAddr, 0), (v) => this.source.send(this.linkAddr, [{ i: v ? 1 : 0 }]));
     this.inMeter = new Meter({ width: 16, height: 150, vertical: true });
 
     const left = el('div', { class: 'section' }, [
-      el('div', { class: 'lbl-top' }, 'FONTE'),
-      el('button', { class: 'kvbtn' }, `Entrada ${this.ch}`),
-      el('div', { class: 'lbl-top', style: { marginTop: '14px' } }, 'PRÉ'),
-      this.gainRow, this.panRow,
+      el('div', { class: 'lbl-top' }, 'PRÉ-AMP'),
+      this.gainRow,
       el('div', { class: 'seg', style: { marginTop: '6px' } }, [this.v48, this.vphase]),
-      el('div', { class: 'lbl-top', style: { marginTop: '14px' } }, 'DESTINO'),
-      el('button', { class: 'kvbtn' }, 'Main L/R'),
+      el('div', { class: 'lbl-top', style: { marginTop: '14px' } }, 'LOW CUT'),
+      el('div', { class: 'section-head', style: { marginBottom: '6px' } }, [el('span', { class: 'st', style: { fontSize: '13px' } }, 'Corta-graves'), this.lcOn]),
+      this.hpfRow,
+      el('div', { class: 'lbl-top', style: { marginTop: '14px' } }, 'PAN / DESTINO'),
+      this.panRow,
+      el('div', { class: 'seg', style: { marginTop: '6px' } }, [this.toMain]),
+      el('div', { class: 'lbl-top', style: { marginTop: '14px' } }, 'ESTÉREO'),
+      el('div', { class: 'seg' }, [this.linkSw]),
     ]);
     const right = el('div', { class: 'section' }, [
       el('div', { class: 'lbl-top' }, 'NÍVEL DE ENTRADA'),
@@ -349,10 +387,10 @@ export class ChannelDetail {
     const reset = el('button', { class: 'reset-btn', onclick: () => {} }, 'RESET');
     this._gateCv = el('canvas', {});
     const graph = el('div', { class: 'graph' }, [this._gateCv]);
-    this.gateMode = seg([{ v: 0, t: 'EXP 2:1' }, { v: 1, t: 'EXP 3:1' }, { v: 2, t: 'EXP 4:1' }, { v: 3, t: 'GATE' }, { v: 4, t: 'DUCK' }], () => this.state.get(this._a('/gate/mode'), 0), (v) => this.source.send(this._a('/gate/mode'), [{ i: v }]));
-    const mk = (lbl, key, def) => slider(lbl, 'green', () => this.state.get(this._a('/gate/' + key), def), (v) => this.source.send(this._a('/gate/' + key), [{ f: v }]), () => '—');
-    this.gThrs = mk('THRS', 'thr', 0.2); this.gRng = mk('RNG', 'range', 0.8);
-    this.gAtck = mk('ATCK', 'attack', 0.2); this.gHold = mk('HOLD', 'hold', 0.5); this.gDcy = mk('DCY', 'release', 0.4);
+    this.gateMode = seg([{ v: 0, t: 'EXP 2:1' }, { v: 1, t: 'EXP 3:1' }, { v: 2, t: 'EXP 4:1' }, { v: 3, t: 'GATE' }, { v: 4, t: 'DUCK' }], () => this.state.get(this._a('/gate/mode'), 3), (v) => this.source.send(this._a('/gate/mode'), [{ i: v }]));
+    const mk = (lbl, key, def, fmt) => slider(lbl, 'green', () => this.state.get(this._a('/gate/' + key), def), (v) => this.source.send(this._a('/gate/' + key), [{ f: v }]), fmt);
+    this.gThrs = mk('THRS', 'thr', 0.35, fmtGateThr); this.gRng = mk('RNG', 'range', 0.6, fmtGateRange);
+    this.gAtck = mk('ATCK', 'attack', 0.1, fmtAtk); this.gHold = mk('HOLD', 'hold', 0.5, fmtHold); this.gDcy = mk('DCY', 'release', 0.5, fmtRel);
     const graphSec = el('div', { class: 'section' }, [
       el('div', { class: 'section-head' }, [el('span', { class: 'st' }, 'GATE'), this.gateOnSw, reset]),
       graph,
@@ -385,11 +423,15 @@ export class ChannelDetail {
     const reset = el('button', { class: 'reset-btn', onclick: () => {} }, 'RESET');
     this._compCv = el('canvas', {});
     const graph = el('div', { class: 'graph' }, [this._compCv]);
-    const mk = (lbl, key, def) => slider(lbl, 'purple', () => this.state.get(this._a('/dyn/' + key), def), (v) => this.source.send(this._a('/dyn/' + key), [{ f: v }]), () => '—');
-    this.cThrs = mk('THRS', 'thr', 0.5); this.cRatio = mk('RATIO', 'ratio', 0.4);
-    this.cAtck = mk('ATCK', 'attack', 0.3); this.cRls = mk('RLS', 'release', 0.4);
-    this.cGain = mk('GAIN', 'mgain', 0.2); this.cMix = mk('MIX', 'mix', 1);
-    this.knee = seg([{ v: 0, t: 'HARD' }, { v: 1, t: 'MEDIUM' }, { v: 2, t: 'SOFT' }], () => this.state.get(this._a('/dyn/knee'), 1), (v) => this.source.send(this._a('/dyn/knee'), [{ i: v }]), true);
+    const mk = (lbl, key, def, fmt) => slider(lbl, 'purple', () => this.state.get(this._a('/dyn/' + key), def), (v) => this.source.send(this._a('/dyn/' + key), [{ f: v }]), fmt);
+    this.cThrs = mk('THRS', 'thr', 0.5, fmtCompThr);
+    // RATIO é um índice inteiro (0..11) na mesa: fader 0..1 -> índice
+    const N = RATIOS.length - 1;
+    this.cRatio = slider('RATIO', 'purple', () => this.state.get(this._a('/dyn/ratio'), 3) / N, (v) => this.source.send(this._a('/dyn/ratio'), [{ i: Math.round(v * N) }]), (v) => fmtRatio(Math.round(v * N)));
+    this.cAtck = mk('ATCK', 'attack', 0.2, fmtAtk); this.cRls = mk('RLS', 'release', 0.4, fmtRel);
+    this.cGain = mk('GAIN', 'mgain', 0.0, fmtMgain); this.cMix = mk('MIX', 'mix', 1, fmtMix);
+    // Joelho: HARD(0) / MEDIUM(2.5) / SOFT(5) mapeados em 0..1 (lin 0..5)
+    this.knee = seg([{ v: '0', t: 'HARD' }, { v: '0.5', t: 'MEDIUM' }, { v: '1', t: 'SOFT' }], () => String(Math.round(this.state.get(this._a('/dyn/knee'), 0.4) * 2) / 2), (v) => this.source.send(this._a('/dyn/knee'), [{ f: parseFloat(v) }]), true);
     const graphSec = el('div', { class: 'section' }, [
       el('div', { class: 'section-head' }, [el('span', { class: 'st' }, 'COMPRESSOR'), this.autoSw, this.compOnSw, reset]),
       graph,
@@ -408,7 +450,7 @@ export class ChannelDetail {
     c.strokeStyle = 'rgba(120,135,155,0.12)';
     for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(W * i / 4, 0); c.lineTo(W * i / 4, H); c.moveTo(0, H * i / 4); c.lineTo(W, H * i / 4); c.stroke(); }
     const thr = Math.min(1, this.state.get(this._a('/dyn/thr'), 0.5));
-    const ratio = Math.min(1, this.state.get(this._a('/dyn/ratio'), 0.4));
+    const ratio = Math.min(1, this.state.get(this._a('/dyn/ratio'), 3) / (RATIOS.length - 1));
     const tx = W * thr;                 // posição do limiar
     const unityY = (x) => H - x * (H / W);
     const ky = unityY(tx);              // y no joelho (1:1 até aqui)
@@ -422,20 +464,32 @@ export class ChannelDetail {
   _buildSends() {
     this.sendRows = [];
     const rows = [];
-    for (let b = 1; b <= BUSES; b++) {
-      const pill = el('button', { class: 'send-pill', onclick: () => { pill.classList.toggle('pre'); pill.textContent = pill.classList.contains('pre') ? 'Pre' : 'Post'; } }, 'Post');
-      const f = new Fader({ vertical: false, onInput: (v) => { this.source.send(this._a(`/mix/${pad2(b)}/level`), [{ f: v }]); val.textContent = fmtDb(v); } });
+    const total = BUSES + FX;
+    for (let n = 1; n <= total; n++) {
+      const isFx = n > BUSES;
+      const tapA = this._a(`/mix/${pad2(n)}/level`);
+      const pill = el('button', { class: 'send-pill' });
+      const setPill = (pre) => { pill.classList.toggle('pre', pre); pill.textContent = pre ? 'Pre' : 'Post'; };
+      pill.addEventListener('click', () => {
+        const pre = !pill.classList.contains('pre'); setPill(pre);
+        this.source.send(this._a(`/mix/${pad2(n)}/tap`), [{ i: pre ? 0 : 4 }]);
+      });
+      setPill(this.state.get(this._a(`/mix/${pad2(n)}/tap`), 4) < 4);
+      const f = new Fader({ vertical: false, onInput: (v) => { this.source.send(tapA, [{ f: v }]); val.textContent = fmtDb(v); } });
+      if (isFx) f.el.classList.add('h-purple');
       const val = el('div', { class: 'val' });
-      const name = this.state.get(`/bus/${pad2(b)}/config/name`, `Monitor ${b}`);
+      const name = isFx
+        ? this.state.get(`/fxsend/${pad2(n - BUSES)}/config/name`, `FX ${n - BUSES}`)
+        : this.state.get(`/bus/${pad2(n)}/config/name`, `Monitor ${n}`);
       rows.push(el('div', { class: 'send-row' }, [
         pill,
-        el('div', { class: 'lbl' }, [el('span', {}, name), el('small', {}, `AUX ${b}`)]),
+        el('div', { class: 'lbl' }, [el('span', {}, name), el('small', {}, isFx ? `FX ${n - BUSES}` : `AUX ${n}`)]),
         f.el, val,
       ]));
-      this.sendRows.push({ b, set: (v) => { f.set(v); val.textContent = fmtDb(v); } });
+      this.sendRows.push({ n, pill, setPill, set: (v) => { f.set(v); val.textContent = fmtDb(v); } });
     }
     return el('div', { class: 'section span2' }, [
-      el('div', { class: 'lbl-top' }, 'ENVIOS AOS MONITORES'),
+      el('div', { class: 'lbl-top' }, 'ENVIOS — MONITORES (AUX) E EFEITOS (FX)'),
       ...rows,
     ]);
   }
@@ -451,9 +505,10 @@ export class ChannelDetail {
     this.footMute.classList.toggle('on', !on);
 
     if (this.tab === 'input' && this.gainRow) {
-      this.gainRow.refresh(this.state.get(this._a('/preamp/gain'), 0.6));
+      this.gainRow.refresh(this.state.get(this._ha('/gain'), 0.3));
       this.panRow.refresh(this.state.get(this._a('/mix/pan'), 0.5));
-      this.v48.refresh(); this.vphase.refresh();
+      this.hpfRow.refresh(this.state.get(this._a('/preamp/hpf'), 0));
+      this.v48.refresh(); this.vphase.refresh(); this.lcOn.refresh(); this.toMain.refresh(); this.linkSw.refresh();
     } else if (this.tab === 'eq' && this.eqOnSw) {
       this.eqOnSw.refresh(); this._refreshEqBand(); this.eqView.draw();
     } else if (this.tab === 'gate' && this.gateOnSw) {
@@ -467,14 +522,17 @@ export class ChannelDetail {
     } else if (this.tab === 'comp' && this.compOnSw) {
       this.compOnSw.refresh(); this.autoSw.refresh(); this.knee.refresh();
       this.cThrs.refresh(this.state.get(this._a('/dyn/thr'), 0.5));
-      this.cRatio.refresh(this.state.get(this._a('/dyn/ratio'), 0.4));
-      this.cAtck.refresh(this.state.get(this._a('/dyn/attack'), 0.3));
+      this.cRatio.refresh(this.state.get(this._a('/dyn/ratio'), 3) / (RATIOS.length - 1));
+      this.cAtck.refresh(this.state.get(this._a('/dyn/attack'), 0.2));
       this.cRls.refresh(this.state.get(this._a('/dyn/release'), 0.4));
-      this.cGain.refresh(this.state.get(this._a('/dyn/mgain'), 0.2));
+      this.cGain.refresh(this.state.get(this._a('/dyn/mgain'), 0.0));
       this.cMix.refresh(this.state.get(this._a('/dyn/mix'), 1));
       if (this._compCv) this._drawComp();
     } else if (this.tab === 'sends' && this.sendRows) {
-      for (const { b, set } of this.sendRows) set(this.state.get(this._a(`/mix/${pad2(b)}/level`), 0.4));
+      for (const { n, set, setPill } of this.sendRows) {
+        set(this.state.get(this._a(`/mix/${pad2(n)}/level`), n <= BUSES ? 0.4 : 0.3));
+        setPill(this.state.get(this._a(`/mix/${pad2(n)}/tap`), 4) < 4);
+      }
     }
   }
 

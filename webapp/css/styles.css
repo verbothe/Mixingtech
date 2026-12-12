@@ -137,6 +137,8 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .chx-foot.dark{color:#fff}
 .chx-foot.dark .chx-type{color:rgba(255,255,255,.85)}
 .chx-foot.dark .chx-name{color:#fff}
+.chx.linked{outline:1px solid rgba(232,144,47,.5);outline-offset:-1px}
+.chx-foot .chx-link{color:var(--orange);font-size:13px;font-weight:700}
 
 /* painel do MASTER (abaixo da tira) */
 .master-panel{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px}
@@ -299,6 +301,16 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
   background:var(--panel);border:1px solid var(--line);border-radius:11px}
 .config .kv b{color:var(--muted);font-weight:500}
 .config .btn{margin-top:4px}
+.cfg-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.cfg-head{font-size:11px;letter-spacing:1px;color:var(--muted);font-weight:700}
+.cfg-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.cfg-lbl{font-size:14px;color:var(--txt)}
+.cfg-row .seg{flex:none}
+.cfg-row .seg button{min-width:auto;padding:9px 12px}
+.rta-colors{display:flex;gap:8px;flex-wrap:wrap}
+.rta-colors .swatch{width:26px;height:26px;border-radius:50%;border:2px solid transparent}
+.rta-colors .swatch.on{border-color:#fff;box-shadow:0 0 0 2px var(--bg) inset}
+.config .cfg-card .kv{background:transparent;border:none;padding:4px 0}
 
 /* ====================== Desktop / tablet em paisagem ====================== */
 @media (min-width:900px){

@@ -33,8 +33,14 @@ const osc = require('../shared/osc');
 const ws = require('./ws-server');
 
 const WEBAPP_DIR = path.join(__dirname, '..', 'webapp');
-const XREMOTE_INTERVAL_MS = 8000;
-const SEND_THROTTLE_MS = 20; // ~50 msg/s por endereço
+const XREMOTE_INTERVAL_MS = 8000;   // /xremote e re-assinatura de meters (<10s exigido pela mesa)
+const SEND_THROTTLE_MS = 20;        // ~50 msg/s por endereço
+const METER_BANK = 1;               // banco 1 = todas as tiras (40 valores), confirmado
+const RTA_BANK = 4;                 // RTA 100 bandas (doc oficial fw 1.11); ajustável
+// Converte dB (-128..0) em 0..1 para os medidores da interface.
+const dbToNorm = (db) => Math.max(0, Math.min(1, (db + 60) / 60));
+// Frequências das 100 bandas do RTA (log 20 Hz..20 kHz).
+const RTA_FREQS = Array.from({ length: 100 }, (_, i) => 20 * Math.pow(1000, i / 99));
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -122,8 +128,10 @@ class Bridge {
     if (!this.mixerIp) return;
     if (this.wss && this.wss.size === 0) return; // sem clientes, não incomoda a mesa
     this._sendOsc('/xremote', []);
-    // pedido de meters (best-effort; sintaxe confirmada na mesa real)
-    this._sendOsc('/meters', [{ s: '/meters/0' }]);
+    // assinatura de meters: a mesa empurra o blob para quem pediu, ~a cada 50 ms,
+    // por ~10 s; por isso re-assinamos aqui a cada 8 s.
+    this._sendOsc('/meters', [{ s: `/meters/${METER_BANK}` }]);
+    this._sendOsc('/meters', [{ s: `/meters/${RTA_BANK}` }]);
   }
 
   _discover() {
@@ -147,10 +155,18 @@ class Bridge {
       return;
     }
 
-    // meters -> decodifica o blob em valores 0..1
+    // meters -> decodifica o blob (int32 count LE + int16 LE; dB = valor/256)
     if (p.address.startsWith('/meters')) {
-      const values = this._decodeMeters(p.args[0]);
-      if (values) this.wss.broadcast(JSON.stringify({ t: 'meters', address: p.address, values }));
+      const db = this._decodeMeters(p.args[0]);
+      if (db) {
+        if (p.address === `/meters/${RTA_BANK}`) {
+          const values = db.map(dbToNorm);
+          this.wss.broadcast(JSON.stringify({ t: 'rta', address: p.address, values, freqs: RTA_FREQS.slice(0, values.length) }));
+        } else {
+          const values = db.map(dbToNorm); // banco 1: 40 valores (ver layout em ui-operator)
+          this.wss.broadcast(JSON.stringify({ t: 'meters', address: p.address, values }));
+        }
+      }
       return;
     }
 
@@ -159,12 +175,14 @@ class Bridge {
     this.wss.broadcast(JSON.stringify({ t: 'osc', address: p.address, args: p.args }));
   }
 
+  /** Decodifica o blob de meters do X-Air em dB. Formato (confirmado em hardware):
+   *  int32 little-endian = quantidade; depois N × int16 little-endian; dB = valor/256. */
   _decodeMeters(blob) {
     if (!Buffer.isBuffer(blob) || blob.length < 4) return null;
     const count = blob.readInt32LE(0);
     const out = [];
     for (let i = 0; i < count && 4 + i * 2 + 2 <= blob.length; i++) {
-      out.push(blob.readInt16LE(4 + i * 2) / 32767);
+      out.push(blob.readInt16LE(4 + i * 2) / 256);
     }
     return out;
   }

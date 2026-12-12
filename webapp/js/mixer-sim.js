@@ -41,13 +41,61 @@ export class MixerSim {
 
   /** O app usa isto no lugar de enviar OSC pela rede. */
   send(address, args) {
+    this._apply(address, args);
+    // Ao ligar um link, copia o canal ímpar para o par (como a mesa faz)
+    const lm = address.match(/^\/config\/chlink\/(\d+)-(\d+)$/);
+    if (lm && this._val(address, 0)) this._copyChannel(parseInt(lm[1], 10), parseInt(lm[2], 10));
+    const bm = address.match(/^\/config\/buslink\/(\d+)-(\d+)$/);
+    if (bm && this._val(address, 0)) this._copyBus(parseInt(bm[1], 10), parseInt(bm[2], 10));
+    // Espelha o par linkado (fader/mute/processamento), como a mesa real
+    const partner = this._linkedPartner(address);
+    if (partner) this._apply(partner, args);
+  }
+
+  _apply(address, args) {
     const v = args && args.length ? args[0] : undefined;
     const value = (v && typeof v === 'object') ? (('f' in v) ? v.f : ('i' in v) ? v.i : v.s) : v;
     const existing = this.state[address];
     const type = existing ? existing.type : (typeof value === 'string' ? 's' : Number.isInteger(value) ? 'i' : 'f');
     this.state[address] = { type, value: type === 'i' ? Math.round(value) : type === 'f' ? Number(value) : String(value) };
-    // eco imediato (como o /xremote da mesa)
     this._emit('osc', { address, args: [this._typed(address)] });
+  }
+
+  /** Endereço do parceiro, se este canal/headamp estiver num par linkado ativo. */
+  _linkedPartner(address) {
+    let m = address.match(/^\/ch\/(\d\d)(\/.*)$/);
+    let kind = 'ch';
+    if (!m) { m = address.match(/^\/headamp\/(\d\d)(\/.*)$/); kind = 'ha'; }
+    if (!m) return null;
+    const ch = parseInt(m[1], 10);
+    const odd = ch % 2 === 1 ? ch : ch - 1;
+    if (!this._val(`/config/chlink/${odd}-${odd + 1}`, 0)) return null;
+    // não espelha identidade nem o pan (canais linkados espalham L/R)
+    if (/\/config\/(name|color|insrc)$/.test(address)) return null;
+    if (/\/mix\/pan$/.test(address)) return null;
+    const partner = ch % 2 === 1 ? ch + 1 : ch - 1;
+    const pp = String(partner).padStart(2, '0');
+    return kind === 'ch' ? `/ch/${pp}${m[2]}` : `/headamp/${pp}${m[2]}`;
+  }
+
+  _copyChannel(a, b) {
+    const pa = `/ch/${pad2(a)}`, pb = `/ch/${pad2(b)}`;
+    for (const addr of Object.keys(this.state)) {
+      if (!addr.startsWith(pa + '/')) continue;
+      if (/\/config\/(name|color|insrc)$/.test(addr) || /\/mix\/pan$/.test(addr)) continue;
+      this._apply(pb + addr.slice(pa.length), [this._typed(addr)]);
+    }
+    // head-amp também
+    const ha = `/headamp/${pad2(a)}`, hb = `/headamp/${pad2(b)}`;
+    for (const suf of ['/gain', '/phantom']) if (this.state[ha + suf]) this._apply(hb + suf, [this._typed(ha + suf)]);
+  }
+  _copyBus(a, b) {
+    const pa = `/bus/${pad2(a)}`, pb = `/bus/${pad2(b)}`;
+    for (const addr of Object.keys(this.state)) {
+      if (!addr.startsWith(pa + '/')) continue;
+      if (/\/config\/(name|color)$/.test(addr)) continue;
+      this._apply(pb + addr.slice(pa.length), [this._typed(addr)]);
+    }
   }
 
   /** Consulta: devolve o valor atual pelo callback osc. */
@@ -72,14 +120,33 @@ export class MixerSim {
   _tickMeters() {
     this._t += 0.033;
     const t = this._t;
-    const values = [];
+    // Emula o banco 1 do X-Air: 40 valores (ver layout em ui-operator setMeters)
+    const values = new Array(40).fill(0);
+    const ch = [];
     for (let c = 1; c <= CHANNELS; c++) {
       const fader = this._val(`/ch/${pad2(c)}/mix/fader`, 0.5);
       const on = this._val(`/ch/${pad2(c)}/mix/on`, 1);
       const base = fader * (on ? 1 : 0.03);
       const env = 0.5 + 0.5 * Math.sin(t * (1.3 + c * 0.17) + c) * Math.abs(Math.sin(t * 0.5 + c));
-      values.push(Math.max(0, Math.min(1, base * (0.25 + 0.75 * env))));
+      const lvl = Math.max(0, Math.min(1, base * (0.25 + 0.75 * env)));
+      ch.push(lvl);
+      values[c - 1] = lvl; // canais 1..16 -> 0..15
     }
+    // buses 1..6 -> 26..31 (soma aproximada do que recebem)
+    for (let b = 1; b <= 6; b++) {
+      let s = 0;
+      for (let c = 1; c <= CHANNELS; c++) s += ch[c - 1] * this._val(`/ch/${pad2(c)}/mix/${pad2(b)}/level`, 0);
+      values[26 + b - 1] = Math.min(1, s / 3);
+    }
+    // fx sends 1..4 -> 32..35
+    for (let f = 1; f <= 4; f++) {
+      let s = 0;
+      for (let c = 1; c <= CHANNELS; c++) s += ch[c - 1] * this._val(`/ch/${pad2(c)}/mix/${pad2(6 + f)}/level`, 0);
+      values[32 + f - 1] = Math.min(1, s / 3);
+    }
+    // main L/R -> 36,37
+    const main = Math.min(1, Math.max(...ch) * this._val('/lr/mix/fader', 0.75) * 1.1);
+    values[36] = main; values[37] = main;
     this._emit('meters', { values });
   }
 
