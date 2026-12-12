@@ -48,6 +48,19 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .list-card .lc-txt b{display:block;font-size:15px}
 .list-card .lc-txt span{color:var(--muted);font-size:13px}
 .list-card .chev{color:var(--muted);font-size:20px}
+.list-card.role{padding:18px 16px}
+.list-card.role .ic-badge{width:46px;height:46px;font-size:24px}
+.ic-badge.op{background:rgba(40,180,230,.18);color:#28b4e6}
+.ic-badge.mon{background:rgba(150,110,240,.18);color:#a78bfa}
+.linkbtn{background:none;border:0;color:var(--muted);font-size:14px;padding:8px;align-self:center;cursor:pointer}
+.linkbtn:active{color:#fff}
+/* seleção de fone (login do músico) */
+.bus-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:4px}
+.bus-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  aspect-ratio:1;background:var(--panel);border:1px solid var(--line);border-radius:16px;cursor:pointer;color:#fff}
+.bus-card:active{background:var(--panel2);border-color:#28b4e6}
+.bus-card .bc-num{font-size:34px;font-weight:800;color:#28b4e6;line-height:1}
+.bus-card .bc-lbl{font-size:12px;color:var(--muted);max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ====================== Casca do app ====================== */
 .app-shell{display:flex;flex-direction:column;height:100%}
@@ -312,16 +325,13 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .rta-colors .swatch.on{border-color:#fff;box-shadow:0 0 0 2px var(--bg) inset}
 .config .cfg-card .kv{background:transparent;border:none;padding:4px 0}
 
-/* ====================== Desktop / tablet em paisagem ====================== */
-@media (min-width:900px){
-  .app-shell{flex-direction:row}
-  .bottom-nav{order:-1;flex-direction:column;justify-content:flex-start;width:92px;height:100%;
-    border-top:none;border-right:1px solid var(--line);padding:calc(env(safe-area-inset-top)) 0 env(safe-area-inset-bottom)}
-  .nav-item{flex:none;height:76px;gap:5px;font-size:12px}
-  .nav-item .ic{font-size:24px}
-  .nav-item.active{background:var(--panel)}
-  .view-host.with-dock .mixer-strips{padding:0}
-  .detail-screen.docked{position:relative;inset:auto;z-index:auto;height:100%;max-width:none;margin:0;border:0}
+/* ====================== Paisagem / ecrã largo ======================
+   O app foi desenhado em retrato (vertical). Ao girar, ele apenas
+   "molda": a navegação continua embaixo e o conteúdo fica mais largo,
+   sem virar menu lateral (que colidia com o trilho do mixer). */
+@media (orientation:landscape) and (min-width:720px){
+  .view-host{max-width:none}
+  .mixer-strips{padding-left:14px;padding-right:14px}
 }
 
 /* selo de versão */

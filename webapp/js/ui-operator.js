@@ -261,6 +261,18 @@ export class ChannelDetail {
     const foot = el('div', { class: 'dfoot' }, [this.footMute, this.footSolo, this.footFader.el, this.footDb]);
 
     this.el = el('div', { class: 'detail-screen' }, [head, tabs, this.bodyEl, foot]);
+    // ao girar o aparelho o corpo muda de largura: redesenha os gráficos
+    // (o EQ tem seu próprio observador); nada de recriar a tela.
+    if (typeof ResizeObserver !== 'undefined') {
+      let raf = 0;
+      new ResizeObserver(() => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => {
+          if (this._gateCv && this.tab === 'gate') this._drawGate();
+          if (this._compCv && this.tab === 'comp') this._drawComp();
+        });
+      }).observe(this.bodyEl);
+    }
     this.state.subscribeAny((address) => {
       if (address.startsWith(`/ch/${pad2(this.ch)}`)
         || address.startsWith(`/headamp/${pad2(this.ch)}`)

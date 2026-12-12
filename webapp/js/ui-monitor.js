@@ -9,6 +9,7 @@ export class MonitorView {
   constructor({ state, source }) {
     this.state = state; this.source = source;
     this.bus = 1;
+    this.locked = false;
     this.rows = [];
 
     // cabeçalho
@@ -23,6 +24,7 @@ export class MonitorView {
       const btn = el('button', { class: 'bus-btn', onclick: () => this.setBus(b) }, String(b));
       this.busButtons.push(btn); selector.append(btn);
     }
+    this.selector = selector;
 
     // lista de fontes (sends do bus) em linhas
     this.listEl = el('div', { class: 'mon-list' });
@@ -87,6 +89,14 @@ export class MonitorView {
     this.bus = b;
     this.busButtons.forEach((btn, i) => btn.classList.toggle('active', i + 1 === b));
     this.refresh();
+  }
+
+  // trava este fone a um único AUX (login de músico/monitor)
+  lockBus(b) {
+    this.locked = true;
+    if (this.selector) this.selector.style.display = 'none';
+    this.headSub.textContent = 'Seu retorno pessoal · você ajusta somente o seu fone';
+    this.setBus(b);
   }
 
   refresh() {

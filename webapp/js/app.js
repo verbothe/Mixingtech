@@ -7,7 +7,7 @@ import { MonitorView } from './ui-monitor.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v9 · 2026-12-12';
+export const APP_VERSION = 'v10 · 2026-12-12';
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
@@ -85,8 +85,64 @@ class App {
     this.monitor = new MonitorView({ state: this.state, source: this.source });
     this.detail = new ChannelDetail({ state: this.state, source: this.source, onClose: () => this._closeDetail() });
 
-    this._buildShell();
     this.source.connect();
+    this._showRole();
+  }
+
+  /* ---------------- Login (quem é quem) ---------------- */
+  _showRole() {
+    const opCard = el('button', { class: 'list-card role', onclick: () => this._enter('operator') }, [
+      el('div', { class: 'ic-badge op' }, '🎛'),
+      el('div', { class: 'lc-txt' }, [
+        el('b', {}, 'Operador'),
+        el('span', {}, 'Acesso total: mixer, EQ, gate, compressor, RTA e todos os canais.'),
+      ]),
+      el('div', { class: 'chev' }, '›'),
+    ]);
+    const monCard = el('button', { class: 'list-card role', onclick: () => this._showBusPicker() }, [
+      el('div', { class: 'ic-badge mon' }, '🎧'),
+      el('div', { class: 'lc-txt' }, [
+        el('b', {}, 'Músico / Monitor'),
+        el('span', {}, 'Controle apenas o seu fone (retorno in-ear).'),
+      ]),
+      el('div', { class: 'chev' }, '›'),
+    ]);
+    const screen = el('div', { class: 'screen connect' }, [
+      axLogo(),
+      el('div', { class: 'hello' }, 'Quem é você?'),
+      el('div', { class: 'hello-sub' }, 'Escolha o seu acesso.'),
+      opCard, monCard,
+      el('button', { class: 'linkbtn', onclick: () => this._showConnect() }, '‹ Voltar'),
+      el('div', { class: 'build-tag' }, APP_VERSION),
+    ]);
+    this.root.innerHTML = ''; this.root.append(screen);
+  }
+
+  _showBusPicker() {
+    const grid = el('div', { class: 'bus-grid' });
+    for (let b = 1; b <= 6; b++) {
+      const name = this.state.get(`/bus/${String(b).padStart(2, '0')}/config/name`, '');
+      grid.append(el('button', { class: 'bus-card', onclick: () => this._enter('monitor', b) }, [
+        el('div', { class: 'bc-num' }, String(b)),
+        el('div', { class: 'bc-lbl' }, name || `AUX ${b}`),
+      ]));
+    }
+    const screen = el('div', { class: 'screen connect' }, [
+      axLogo(),
+      el('div', { class: 'hello' }, 'Qual é o seu fone?'),
+      el('div', { class: 'hello-sub' }, 'Selecione o auxiliar que você usa (1 a 6).'),
+      grid,
+      el('button', { class: 'linkbtn', onclick: () => this._showRole() }, '‹ Voltar'),
+      el('div', { class: 'build-tag' }, APP_VERSION),
+    ]);
+    this.root.innerHTML = ''; this.root.append(screen);
+  }
+
+  _enter(role, bus) {
+    this.role = role;
+    this.monitorBus = bus || null;
+    if (role === 'monitor') this.monitor.lockBus(bus);
+    this._buildShell();
     this._loop();
   }
 
@@ -100,19 +156,21 @@ class App {
     this.viewHost = el('div', { class: 'view-host' });
 
     this.navItems = {};
-    const nav = el('div', { class: 'bottom-nav' }, [
-      this._navItem('mixer', iconMixer(), 'Mesa'),
-      this._navItem('monitor', iconHeadphone(), 'Meu Fone'),
-      this._navItem('config', iconGear(), 'Config'),
-    ]);
+    const navKids = [];
+    if (this.role === 'operator') {
+      navKids.push(this._navItem('mixer', iconMixer(), 'Mesa'));
+      navKids.push(this._navItem('monitor', iconHeadphone(), 'Meu Fone'));
+    } else {
+      navKids.push(this._navItem('monitor', iconHeadphone(), 'Meu Fone'));
+    }
+    navKids.push(this._navItem('config', iconGear(), 'Config'));
+    const nav = el('div', { class: 'bottom-nav' }, navKids);
 
     this.vhead = topbar;
     this.mainCol = el('div', { class: 'main-col' }, [topbar, this.viewHost]);
     this.root.innerHTML = '';
     this.root.append(el('div', { class: 'app-shell' }, [this.mainCol, nav]));
-    // re-encaixa o painel de canal ao girar/redimensionar (overlay ↔ lateral)
-    window.addEventListener('resize', () => { if (this.detailOpen) this._openDetail(this.detail.ch); });
-    this._setView('mixer');
+    this._setView(this.role === 'operator' ? 'mixer' : 'monitor');
   }
 
   _navItem(key, iconHtml, label) {
