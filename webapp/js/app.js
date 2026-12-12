@@ -7,7 +7,7 @@ import { MonitorView } from './ui-monitor.js';
 import { el } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v6 · 2026-12-12';
+export const APP_VERSION = 'v7 · 2026-12-12';
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
@@ -139,32 +139,15 @@ class App {
     this.detailOpen = true;
     const d = this.detail.el;
     if (d.parentNode) d.parentNode.removeChild(d);
-    if (this._isWide() && this.view === 'mixer') {
-      // painel encaixado ao lado dos faders (paisagem/desktop)
-      d.classList.add('docked');
-      if (!this.dock) this.dock = el('div', { class: 'editor-dock' });
-      this.dock.innerHTML = ''; this.dock.append(d);
-      this.viewHost.classList.add('with-dock');
-      if (this.dock.parentNode !== this.viewHost) this.viewHost.append(this.dock);
-    } else {
-      // tela cheia (celular retrato)
-      d.classList.remove('docked');
-      this.viewHost.classList.remove('with-dock');
-      if (this.dock && this.dock.parentNode) this.dock.parentNode.removeChild(this.dock);
-      document.body.append(d);
-    }
+    document.body.append(d); // tela cheia (2 colunas em paisagem, via CSS)
     if (this.mixer.setSelected) this.mixer.setSelected(c);
     this.detail.open(c);
-    if (this.mixer._recalc) this.mixer._recalc();
   }
   _closeDetail() {
     this.detailOpen = false;
     const d = this.detail.el;
     if (d.parentNode) d.parentNode.removeChild(d);
-    this.viewHost.classList.remove('with-dock');
-    if (this.dock && this.dock.parentNode) this.dock.parentNode.removeChild(this.dock);
     if (this.mixer && this.mixer.setSelected) this.mixer.setSelected(null);
-    if (this.mixer && this.mixer._recalc) this.mixer._recalc();
   }
 
   _buildConfig() {

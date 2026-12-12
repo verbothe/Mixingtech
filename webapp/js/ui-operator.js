@@ -17,6 +17,7 @@ class Strip {
     this.prefix = kind === 'ch' ? `/ch/${pad2(index)}`
       : kind === 'bus' ? `/bus/${pad2(index)}`
       : kind === 'fx' ? `/fxsend/${pad2(index)}`
+      : kind === 'dca' ? `/dca/${index}`
       : '/lr';
     this.solo = false;
 
@@ -24,6 +25,8 @@ class Strip {
     this.soloBtn = el('button', { class: 'msbtn solo', onclick: (e) => { e.stopPropagation(); this.solo = !this.solo; this.soloBtn.classList.toggle('on', this.solo); } }, 'S');
 
     this.fader = new Fader({ onInput: (v) => this.source.send(`${this.prefix}/mix/fader`, [{ f: v }]) });
+    const hcls = { ch: '', bus: 'h-gold', fx: 'h-purple', dca: 'h-green', lr: 'h-red' }[kind];
+    if (hcls) this.fader.el.classList.add(hcls);
     this.meter = new Meter({ width: 7, height: 120 });
     this.clipEl = el('div', { class: 'chx-clip' }, ['Clip', el('span', { class: 'box' })]);
     const scale = el('div', { class: 'chx-scale' }, SCALE.map((t) => el('span', {}, t)));
@@ -55,12 +58,14 @@ class Strip {
   _typeLabel() {
     return this.kind === 'ch' ? `CH ${this.index}`
       : this.kind === 'bus' ? `AUX ${this.index}`
-      : this.kind === 'fx' ? `FX ${this.index}` : 'L/R';
+      : this.kind === 'fx' ? `FX ${this.index}`
+      : this.kind === 'dca' ? `DCA ${this.index}` : 'L/R';
   }
   _defName() {
     return this.kind === 'lr' ? 'Master Bus'
-      : this.kind === 'bus' ? `Monitor ${this.index}`
+      : this.kind === 'bus' ? ['Bateria', 'Baixo', 'Guitarra', 'Voz Lead', 'Backs', 'Teclado'][this.index - 1] || `Monitor ${this.index}`
       : this.kind === 'fx' ? ['Hall', 'Room', 'Delay', 'Chorus'][this.index - 1] || `FX ${this.index}`
+      : this.kind === 'dca' ? ['Bateria', 'Banda', 'Vozes', 'Efeitos'][this.index - 1] || `DCA ${this.index}`
       : `${this.index}`;
   }
 
@@ -72,8 +77,10 @@ class Strip {
     this.dbEl.textContent = fmtDb(fader) + ' dB';
     this.typeEl.textContent = this._typeLabel();
     this.nameEl.textContent = s.get(`${this.prefix}/config/name`, this._defName());
-    const color = this.kind === 'lr' ? 'var(--red)' : colorFor(s.get(`${this.prefix}/config/color`, this.index));
-    this.foot.style.borderTopColor = color;
+    // cor do rótulo: DCA verde, Master vermelho; demais fundo branco + faixa no topo
+    if (this.kind === 'lr') { this.foot.style.background = 'var(--red)'; this.foot.style.borderTopColor = 'var(--red)'; this.foot.classList.add('dark'); }
+    else if (this.kind === 'dca') { this.foot.style.background = 'var(--green)'; this.foot.style.borderTopColor = 'var(--green)'; }
+    else { this.foot.style.background = '#eef2f6'; this.foot.style.borderTopColor = colorFor(s.get(`${this.prefix}/config/color`, this.index)); }
     this.muteBtn.classList.toggle('on', !on);
   }
   setMeter(v) {
@@ -92,7 +99,8 @@ export class MixerView {
     this.groups = [
       { key: 'ch', label: 'CH', kind: 'ch', count: CHANNELS },
       { key: 'aux', label: 'AUX', kind: 'bus', count: BUSES },
-      { key: 'fx', label: 'FX', kind: 'fx', count: FX },
+      { key: 'fx', label: 'AUX IN · FX', kind: 'fx', count: FX },
+      { key: 'dca', label: 'DCA', kind: 'dca', count: 4 },
       { key: 'master', label: 'MASTER', kind: 'lr', count: 1 },
     ];
     this.tabsEl = el('div', { class: 'group-tabs' }, this.groups.map((g) => {
@@ -148,6 +156,18 @@ export class MixerView {
       if (st.kind === 'ch' && st.index === this.selected) st.el.classList.add('selected');
       this.visible.push(st);
       this.stripsEl.append(st.el);
+    }
+    // painel lateral do MASTER (LINK L&R + MUTE 1-4)
+    if (this.group === 'master') {
+      const mk = (label, primary) => {
+        const b = el('button', { class: 'mbtn' + (primary ? ' primary on' : '') }, label);
+        b.addEventListener('click', () => { if (!primary) b.classList.toggle('on'); });
+        return b;
+      };
+      const panel = el('div', { class: 'master-panel' }, [
+        mk('LINK L&R', true), mk('MUTE 1'), mk('MUTE 2'), mk('MUTE 3'), mk('MUTE 4'),
+      ]);
+      this.stripsEl.append(panel);
     }
   }
 
@@ -245,7 +265,8 @@ export class ChannelDetail {
     this.bodyEl.innerHTML = '';
     this.bodyEl.scrollTop = 0;
     const build = { input: this._buildInput, eq: this._buildEq, gate: this._buildGate, comp: this._buildComp, sends: this._buildSends }[t];
-    this.bodyEl.append(build.call(this));
+    const nodes = build.call(this);
+    (Array.isArray(nodes) ? nodes : [nodes]).forEach((n) => this.bodyEl.append(n));
     this.refresh();
     requestAnimationFrame(() => { if (this._gateCv) this._drawGate(); if (this._compCv) this._drawComp(); });
   }
@@ -256,27 +277,22 @@ export class ChannelDetail {
     this.panRow = slider('PAN', '', () => this.state.get(this._a('/mix/pan'), 0.5), (v) => this.source.send(this._a('/mix/pan'), [{ f: v }]), (v) => Math.abs(v - 0.5) < 0.02 ? 'C' : (v < 0.5 ? 'L' + Math.round((0.5 - v) * 200) : 'R' + Math.round((v - 0.5) * 200)));
     this.v48 = sw('48v', () => !!this.state.get(this._a('/preamp/phantom'), 0), (v) => this.source.send(this._a('/preamp/phantom'), [{ i: v ? 1 : 0 }]));
     this.vphase = sw('Ø', () => !!this.state.get(this._a('/preamp/invert'), 0), (v) => this.source.send(this._a('/preamp/invert'), [{ i: v ? 1 : 0 }]));
-    this.inMeter = new Meter({ width: 180, height: 16, vertical: false });
+    this.inMeter = new Meter({ width: 16, height: 150, vertical: true });
 
-    return el('div', {}, [
-      el('div', { class: 'section' }, [
-        el('div', { class: 'lbl-top' }, 'FONTE'),
-        el('button', { class: 'kvbtn' }, `Entrada ${this.ch}`),
-      ]),
-      el('div', { class: 'section' }, [
-        el('div', { class: 'lbl-top' }, 'PRÉ'),
-        this.gainRow, this.panRow,
-        el('div', { class: 'seg', style: { marginTop: '6px' } }, [this.v48, this.vphase]),
-      ]),
-      el('div', { class: 'section' }, [
-        el('div', { class: 'lbl-top' }, 'DESTINO'),
-        el('button', { class: 'kvbtn' }, 'Main L/R'),
-      ]),
-      el('div', { class: 'section' }, [
-        el('div', { class: 'lbl-top' }, 'NÍVEL DE ENTRADA'),
-        el('div', { style: { height: '16px' } }, [this.inMeter.canvas]),
-      ]),
+    const left = el('div', { class: 'section' }, [
+      el('div', { class: 'lbl-top' }, 'FONTE'),
+      el('button', { class: 'kvbtn' }, `Entrada ${this.ch}`),
+      el('div', { class: 'lbl-top', style: { marginTop: '14px' } }, 'PRÉ'),
+      this.gainRow, this.panRow,
+      el('div', { class: 'seg', style: { marginTop: '6px' } }, [this.v48, this.vphase]),
+      el('div', { class: 'lbl-top', style: { marginTop: '14px' } }, 'DESTINO'),
+      el('button', { class: 'kvbtn' }, 'Main L/R'),
     ]);
+    const right = el('div', { class: 'section' }, [
+      el('div', { class: 'lbl-top' }, 'NÍVEL DE ENTRADA'),
+      el('div', { class: 'in-meter' }, [this.inMeter.canvas]),
+    ]);
+    return [left, right];
   }
 
   // ---------------- EQ ----------------
@@ -296,13 +312,16 @@ export class ChannelDetail {
     this.qRow = slider('Q', '', () => this._bandGet('q'), (v) => this._bandSet('q', v), (v) => (10 * Math.pow(0.03, v)).toFixed(1));
     this.typeSeg = seg([{ v: 'bell', t: 'BELL' }, { v: 'shelf', t: 'SHELF' }], () => this._bandType(), (v) => this._setBandType(v), true);
 
-    const sec = el('div', { class: 'section' }, [
+    const graphSec = el('div', { class: 'section' }, [
       el('div', { class: 'section-head' }, [el('span', { class: 'st' }, 'QuadCurve EQ'), this.eqOnSw, reset]),
-      this.eqView.el, bandRow, this.freqRow, this.gainRowEq, this.qRow,
+      this.eqView.el,
+    ]);
+    const ctrlSec = el('div', { class: 'section' }, [
+      bandRow, this.freqRow, this.gainRowEq, this.qRow,
       el('div', { class: 'lbl-top', style: { marginTop: '10px' } }, 'TIPO'), this.typeSeg,
     ]);
     this._selBand(this.band);
-    return sec;
+    return [graphSec, ctrlSec];
   }
   _eqReset() { for (let b = 1; b <= 4; b++) { this.source.send(this._a(`/eq/${b}/g`), [{ f: 0.5 }]); } this.refresh(); }
   _bandGet(p) {
@@ -340,15 +359,18 @@ export class ChannelDetail {
     this._gateCv = el('canvas', {});
     const graph = el('div', { class: 'graph' }, [this._gateCv]);
     this.gateMode = seg([{ v: 0, t: 'EXP 2:1' }, { v: 1, t: 'EXP 3:1' }, { v: 2, t: 'EXP 4:1' }, { v: 3, t: 'GATE' }, { v: 4, t: 'DUCK' }], () => this.state.get(this._a('/gate/mode'), 0), (v) => this.source.send(this._a('/gate/mode'), [{ i: v }]));
-    const mk = (lbl, key, def) => slider(lbl, 'green', () => this.state.get(this._a('/gate/' + key), def), (v) => this.source.send(this._a('/gate/' + key), [{ f: v }]), (v) => (v * 100).toFixed(0));
+    const mk = (lbl, key, def) => slider(lbl, 'green', () => this.state.get(this._a('/gate/' + key), def), (v) => this.source.send(this._a('/gate/' + key), [{ f: v }]), () => '—');
     this.gThrs = mk('THRS', 'thr', 0.2); this.gRng = mk('RNG', 'range', 0.8);
     this.gAtck = mk('ATCK', 'attack', 0.2); this.gHold = mk('HOLD', 'hold', 0.5); this.gDcy = mk('DCY', 'release', 0.4);
-    return el('div', { class: 'section' }, [
+    const graphSec = el('div', { class: 'section' }, [
       el('div', { class: 'section-head' }, [el('span', { class: 'st' }, 'GATE'), this.gateOnSw, reset]),
       graph,
-      el('div', { class: 'lbl-top', style: { marginTop: '10px' } }, 'MODO'), this.gateMode,
+    ]);
+    const ctrlSec = el('div', { class: 'section' }, [
+      el('div', { class: 'lbl-top' }, 'MODO'), this.gateMode,
       this.gThrs, this.gRng, this.gAtck, this.gHold, this.gDcy,
     ]);
+    return [graphSec, ctrlSec];
   }
   _drawGate() {
     const cv = this._gateCv; const r = cv.parentNode.getBoundingClientRect();
@@ -372,17 +394,20 @@ export class ChannelDetail {
     const reset = el('button', { class: 'reset-btn', onclick: () => {} }, 'RESET');
     this._compCv = el('canvas', {});
     const graph = el('div', { class: 'graph' }, [this._compCv]);
-    const mk = (lbl, key, def) => slider(lbl, 'purple', () => this.state.get(this._a('/dyn/' + key), def), (v) => this.source.send(this._a('/dyn/' + key), [{ f: v }]), (v) => (v * 100).toFixed(0));
+    const mk = (lbl, key, def) => slider(lbl, 'purple', () => this.state.get(this._a('/dyn/' + key), def), (v) => this.source.send(this._a('/dyn/' + key), [{ f: v }]), () => '—');
     this.cThrs = mk('THRS', 'thr', 0.5); this.cRatio = mk('RATIO', 'ratio', 0.4);
     this.cAtck = mk('ATCK', 'attack', 0.3); this.cRls = mk('RLS', 'release', 0.4);
     this.cGain = mk('GAIN', 'mgain', 0.2); this.cMix = mk('MIX', 'mix', 1);
     this.knee = seg([{ v: 0, t: 'HARD' }, { v: 1, t: 'MEDIUM' }, { v: 2, t: 'SOFT' }], () => this.state.get(this._a('/dyn/knee'), 1), (v) => this.source.send(this._a('/dyn/knee'), [{ i: v }]), true);
-    return el('div', { class: 'section' }, [
+    const graphSec = el('div', { class: 'section' }, [
       el('div', { class: 'section-head' }, [el('span', { class: 'st' }, 'COMPRESSOR'), this.autoSw, this.compOnSw, reset]),
       graph,
+    ]);
+    const ctrlSec = el('div', { class: 'section' }, [
       this.cThrs, this.cRatio, this.cAtck, this.cRls, this.cGain, this.cMix,
       el('div', { class: 'lbl-top', style: { marginTop: '10px' } }, 'KNEE'), this.knee,
     ]);
+    return [graphSec, ctrlSec];
   }
   _drawComp() {
     const cv = this._compCv; const r = cv.parentNode.getBoundingClientRect();
@@ -391,13 +416,15 @@ export class ChannelDetail {
     const W = r.width, H = r.height; c.clearRect(0, 0, W, H);
     c.strokeStyle = 'rgba(120,135,155,0.12)';
     for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(W * i / 4, 0); c.lineTo(W * i / 4, H); c.moveTo(0, H * i / 4); c.lineTo(W, H * i / 4); c.stroke(); }
-    const thr = this.state.get(this._a('/dyn/thr'), 0.5);
-    const ratio = this.state.get(this._a('/dyn/ratio'), 0.4);
-    const slope = 1 - ratio * 0.8;
-    const kx = W * thr, ky = H - H * thr;
+    const thr = Math.min(1, this.state.get(this._a('/dyn/thr'), 0.5));
+    const ratio = Math.min(1, this.state.get(this._a('/dyn/ratio'), 0.4));
+    const tx = W * thr;                 // posição do limiar
+    const unityY = (x) => H - x * (H / W);
+    const ky = unityY(tx);              // y no joelho (1:1 até aqui)
+    const slope = (H / W) * (1 - ratio * 0.75); // acima do limiar: sobe menos
     c.strokeStyle = '#b79ef0'; c.lineWidth = 2; c.beginPath();
-    c.moveTo(0, H); c.lineTo(kx, ky);
-    c.lineTo(W, ky - (W - kx) * slope); c.stroke();
+    c.moveTo(0, H); c.lineTo(tx, ky);
+    c.lineTo(W, Math.max(0, ky - (W - tx) * slope)); c.stroke();
   }
 
   // ---------------- SENDS ----------------
@@ -416,7 +443,7 @@ export class ChannelDetail {
       ]));
       this.sendRows.push({ b, set: (v) => { f.set(v); val.textContent = fmtDb(v); } });
     }
-    return el('div', { class: 'section' }, [
+    return el('div', { class: 'section span2' }, [
       el('div', { class: 'lbl-top' }, 'ENVIOS AOS MONITORES'),
       ...rows,
     ]);

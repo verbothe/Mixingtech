@@ -114,9 +114,22 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 
 .chx-db{flex:none;text-align:center;font-size:12.5px;font-variant-numeric:tabular-nums;
   background:var(--panel);margin:3px 6px;padding:5px 0;border-radius:7px;color:var(--txt)}
-.chx-foot{flex:none;padding:7px 8px;border-top:2px solid var(--line2);background:var(--bg)}
-.chx-type{font-size:10px;color:var(--muted);line-height:1.1}
-.chx-name{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.chx-foot{flex:none;padding:8px 9px;border-top:3px solid var(--line2);background:#eef2f6;color:#0a0d12}
+.chx-foot .chx-type{font-size:10px;color:#5a6472;line-height:1.1}
+.chx-foot .chx-name{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;color:#0a0d12;display:flex;align-items:center;gap:5px}
+.chx-foot.dark{color:#fff}
+.chx-foot.dark .chx-type{color:rgba(255,255,255,.8)}
+.chx-foot.dark .chx-name{color:#fff}
+.chx-link{margin-left:auto;font-size:13px;opacity:.7}
+
+/* painel do MASTER */
+.chx.lr{max-width:240px}
+.master-panel{flex:1;display:flex;flex-direction:column;gap:10px;padding:14px;min-width:0}
+.mbtn{width:100%;padding:17px;border-radius:12px;background:var(--panel2);border:1px solid var(--line2);
+  color:var(--txt);font-weight:700;letter-spacing:.5px;font-size:14px}
+.mbtn.primary{background:var(--cyan-d);border-color:var(--cyan)}
+.mbtn.primary.on{background:var(--cyan);color:#042734}
+.mbtn.on:not(.primary){background:var(--red);border-color:var(--red);color:#fff}
 
 /* ====================== Fader ====================== */
 .fader{position:relative;touch-action:none}
@@ -131,15 +144,19 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .fader-fill{position:absolute;background:var(--cyan)}
 .fader.vertical .fader-fill{bottom:4px;left:50%;transform:translateX(-50%);width:4px;border-radius:3px}
 .fader.horizontal .fader-fill{left:4px;top:50%;transform:translateY(-50%);height:4px;border-radius:3px}
-/* pegador dourado canelado */
-.fader-thumb{position:absolute;background:linear-gradient(180deg,#eccb58,#c79a2b);
-  border-radius:4px;box-shadow:0 2px 6px rgba(0,0,0,.6);
-  background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),
-    linear-gradient(180deg,#eccb58,#c79a2b)}
-.fader.vertical .fader-thumb{left:50%;width:26px;height:20px;transform:translate(-50%,10px)}
+/* pegador canelado — prateado por padrão; cor por grupo via classe h-* */
+.fader-thumb{position:absolute;border-radius:4px;box-shadow:0 2px 6px rgba(0,0,0,.6);
+  background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.26) 0 1px,transparent 1px 3px),
+    linear-gradient(180deg,#eef2f6,#9aa6b4)}
+.fader.vertical .fader-thumb{left:50%;width:28px;height:22px;transform:translate(-50%,11px)}
 .fader.horizontal .fader-thumb{top:50%;height:22px;width:20px;transform:translate(-10px,-50%);
-  background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),
-    linear-gradient(180deg,#eccb58,#c79a2b)}
+  background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.26) 0 1px,transparent 1px 3px),
+    linear-gradient(180deg,#eef2f6,#9aa6b4)}
+/* cores de pegador por grupo (vertical) */
+.fader.vertical.h-gold .fader-thumb{background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),linear-gradient(180deg,#eccb58,#c79a2b)}
+.fader.vertical.h-purple .fader-thumb{background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),linear-gradient(180deg,#d98ee8,#a84fc0)}
+.fader.vertical.h-green .fader-thumb{background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),linear-gradient(180deg,#4fe06a,#1f9e3a)}
+.fader.vertical.h-red .fader-thumb{background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),linear-gradient(180deg,#ff6b66,#d83a35)}
 .fader.dragging .fader-thumb{filter:brightness(1.12)}
 .meter{border-radius:2px;background:#05080c;flex:none;display:block}
 
@@ -155,6 +172,13 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .dtab{flex:1;padding:13px 2px;color:var(--muted);font-size:13px;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}
 .dtab.active{color:#fff;border-bottom-color:var(--cyan)}
 .dbody{flex:1;min-height:0;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+.in-meter{height:150px;display:flex;justify-content:center}
+.in-meter canvas{height:150px!important;width:16px!important;border-radius:3px}
+@media (min-width:900px){
+  .dbody{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
+  .dbody .section.span2{grid-column:1 / -1}
+  .detail-tabs{padding:0 12px}
+}
 .dfoot{flex:none;display:flex;align-items:center;gap:10px;
   padding:9px 12px calc(9px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
 .dfoot .msbtn{flex:none;width:40px}
