@@ -53,6 +53,7 @@ export class MixerView {
     this.page = 0;
     this.perBank = 4;
     this.visible = [];
+    this.selected = null;
 
     this.prevBtn = el('button', { class: 'arrow', onclick: () => this.go(-1) }, '‹');
     this.nextBtn = el('button', { class: 'arrow', onclick: () => this.go(1) }, '›');
@@ -108,9 +109,15 @@ export class MixerView {
     this.visible = [];
     for (const it of page.items) {
       const st = new Strip(it.kind, it.index, this.state, this.source, (c) => this.onOpenDetail(c));
+      if (st.kind === 'ch' && st.index === this.selected) st.el.classList.add('selected');
       this.visible.push(st);
       this.bankEl.append(st.el);
     }
+  }
+
+  setSelected(c) {
+    this.selected = c;
+    for (const st of this.visible) st.el.classList.toggle('selected', st.kind === 'ch' && st.index === c);
   }
 
   _onChange(address) {

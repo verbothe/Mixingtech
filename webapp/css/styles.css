@@ -36,7 +36,11 @@ button{font-family:inherit;cursor:pointer;color:inherit}
 
 /* ====================== Casca do app ====================== */
 .app-shell{display:flex;flex-direction:column;height:100%}
+.main-col{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
 .view-host{flex:1;min-height:0;position:relative;overflow:hidden}
+.view-host.with-dock{display:flex;flex-direction:row}
+.view-host.with-dock .mixer{flex:1;min-width:0}
+.editor-dock{width:min(460px,42vw);flex:none;min-height:0;height:100%;border-left:1px solid var(--line);background:var(--bg)}
 
 /* cabeçalho fino por tela */
 .vhead{display:flex;align-items:center;gap:10px;flex:none;
@@ -161,10 +165,46 @@ button{font-family:inherit;cursor:pointer;color:inherit}
 .config .kv{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)}
 .config .kv b{color:var(--muted);font-weight:500}
 
-/* ====================== Desktop: mais respiro ====================== */
+/* ====================== Desktop / tablet em paisagem ====================== */
 @media (min-width:900px){
-  .bank{gap:8px;padding:0 16px 12px;max-width:1400px;margin:0 auto;width:100%}
-  .detail-screen{max-width:760px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+  /* barra de navegação vira lateral (aproveita a altura) */
+  .app-shell{flex-direction:row}
+  .bottom-nav{order:-1;flex-direction:column;justify-content:flex-start;
+    width:96px;height:100%;border-top:none;border-right:1px solid var(--line);
+    padding:calc(env(safe-area-inset-top)) 0 env(safe-area-inset-bottom)}
+  .nav-item{flex:none;height:78px;gap:5px;font-size:12px}
+  .nav-item .ic{font-size:24px}
+  .nav-item.active{background:var(--panel)}
+
+  .vhead{padding-top:calc(10px + env(safe-area-inset-top))}
+  .vhead .vtitle{font-size:18px}
+
+  /* faders com mais respiro quando o painel está fechado */
+  .bank{gap:8px;padding:0 16px 12px;max-width:1500px;margin:0 auto;width:100%}
+  .strip{padding:10px 7px;gap:7px}
+  .strip-name{font-size:12px}
+  .db{font-size:12px}
+  .mute,.tap-eq{font-size:12px;padding:8px 0}
+
+  /* com o painel aberto: faders ocupam o resto, sem centralizar */
+  .view-host.with-dock .bank{max-width:none;margin:0}
+
+  /* painel de canal encaixado (não cobre os faders) */
+  .detail-screen.docked{position:relative;inset:auto;z-index:auto;height:100%;
+    max-width:none;margin:0;border:0}
+  .detail-screen.docked .detail-head{padding-top:12px}
+  .detail-screen.docked .dbody{padding:14px}
+  .detail-screen.docked .eq-view{height:220px}
+
+  /* painel em tela cheia (fallback, se usado fora do encaixe) */
+  .detail-screen:not(.docked){max-width:760px;margin:0 auto;
+    border-left:1px solid var(--line);border-right:1px solid var(--line)}
+}
+
+/* telas largas mesmo: dá para mostrar mais faders e um painel maior */
+@media (min-width:1280px){
+  .editor-dock{width:min(520px,38vw)}
+  .detail-screen.docked .eq-view{height:260px}
 }
 
 /* selo de versão na tela inicial */

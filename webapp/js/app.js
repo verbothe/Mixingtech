@@ -7,7 +7,7 @@ import { MonitorView } from './ui-monitor.js';
 import { el } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v4 · 2026-12-12';
+export const APP_VERSION = 'v5 · 2026-12-12';
 
 class App {
   constructor(root) {
@@ -89,8 +89,11 @@ class App {
     ]);
 
     this.vhead = vhead;
+    this.mainCol = el('div', { class: 'main-col' }, [vhead, this.viewHost]);
     this.root.innerHTML = '';
-    this.root.append(el('div', { class: 'app-shell' }, [vhead, this.viewHost, nav]));
+    this.root.append(el('div', { class: 'app-shell' }, [this.mainCol, nav]));
+    // re-encaixa o painel de canal ao girar/redimensionar (overlay ↔ lateral)
+    window.addEventListener('resize', () => { if (this.detailOpen) this._openDetail(this.detail.ch); });
     this._setView('mixer');
   }
 
@@ -114,14 +117,38 @@ class App {
 
   _activeView() { return this.view === 'mixer' ? this.mixer : this.view === 'monitor' ? this.monitor : null; }
 
+  _isWide() { return window.matchMedia('(min-width:900px)').matches; }
+
   _openDetail(c) {
     this.detailOpen = true;
-    document.body.append(this.detail.el);
+    const d = this.detail.el;
+    if (d.parentNode) d.parentNode.removeChild(d);
+    if (this._isWide() && this.view === 'mixer') {
+      // painel encaixado ao lado dos faders (paisagem/desktop)
+      d.classList.add('docked');
+      if (!this.dock) this.dock = el('div', { class: 'editor-dock' });
+      this.dock.innerHTML = ''; this.dock.append(d);
+      this.viewHost.classList.add('with-dock');
+      if (this.dock.parentNode !== this.viewHost) this.viewHost.append(this.dock);
+    } else {
+      // tela cheia (celular retrato)
+      d.classList.remove('docked');
+      this.viewHost.classList.remove('with-dock');
+      if (this.dock && this.dock.parentNode) this.dock.parentNode.removeChild(this.dock);
+      document.body.append(d);
+    }
+    if (this.mixer.setSelected) this.mixer.setSelected(c);
     this.detail.open(c);
+    if (this.mixer._recalc) this.mixer._recalc();
   }
   _closeDetail() {
     this.detailOpen = false;
-    if (this.detail.el.parentNode) this.detail.el.parentNode.removeChild(this.detail.el);
+    const d = this.detail.el;
+    if (d.parentNode) d.parentNode.removeChild(d);
+    this.viewHost.classList.remove('with-dock');
+    if (this.dock && this.dock.parentNode) this.dock.parentNode.removeChild(this.dock);
+    if (this.mixer && this.mixer.setSelected) this.mixer.setSelected(null);
+    if (this.mixer && this.mixer._recalc) this.mixer._recalc();
   }
 
   _buildConfig() {
