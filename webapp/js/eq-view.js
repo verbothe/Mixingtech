@@ -26,6 +26,24 @@ export class EqView {
   setChannel(c) { this.ch = c; this.draw(); }
   setRta(rta) { this.rta = rta; }
 
+  markFeedback(hz) { this.feedbackHz = hz; this._fbUntil = Date.now() + 6000; this.draw(); }
+  clearFeedback() { this.feedbackHz = null; }
+
+  /** Pico mais saliente do RTA (provável microfonia). Retorna {hz,strength} ou null. */
+  findPeak() {
+    if (!this.rta || !this.rta.values || !this.rta.freqs) return null;
+    const v = this.rta.values, f = this.rta.freqs, n = v.length;
+    if (n < 5) return null;
+    const mean = v.reduce((a, b) => a + b, 0) / n;
+    let best = -1, bestScore = 0;
+    for (let i = 2; i < n - 2; i++) {
+      const local = (v[i - 2] + v[i - 1] + v[i + 1] + v[i + 2]) / 4;
+      const score = v[i] - local;
+      if (v[i] > mean + 0.08 && score > bestScore) { bestScore = score; best = i; }
+    }
+    return best < 0 ? null : { hz: f[best], strength: bestScore };
+  }
+
   _resize() {
     const r = this.el.getBoundingClientRect();
     this.W = Math.max(240, r.width); this.H = Math.max(160, r.height || 220);
@@ -145,6 +163,16 @@ export class EqView {
       ctx.fillStyle = '#0b0f14'; ctx.font = 'bold 9px system-ui';
       ctx.fillText(String(b + 1), x - 2.5, y + 3);
     }
+
+    // marcador de microfonia detectada
+    if (this.feedbackHz && Date.now() < (this._fbUntil || 0)) {
+      const x = this._x(this.feedbackHz);
+      ctx.strokeStyle = 'rgba(239,68,68,0.9)'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, this.H); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ef4444'; ctx.font = 'bold 10px system-ui';
+      const lbl = (this.feedbackHz >= 1000 ? (this.feedbackHz / 1000).toFixed(1) + 'k' : Math.round(this.feedbackHz)) + 'Hz';
+      ctx.fillText(lbl, Math.min(this.W - 42, x + 4), 12);
+    } else if (this.feedbackHz) { this.feedbackHz = null; }
     ctx.restore();
   }
 

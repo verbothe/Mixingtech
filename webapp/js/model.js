@@ -100,6 +100,7 @@ export function defaultState() {
     set(`${fx}/mix/on`, 'i', 1);
     set(`${fx}/config/name`, 's', ['Hall', 'Room', 'Delay', 'Chorus'][f - 1] || `FX ${f}`);
     set(`/fx/${f}/type`, 'i', [0, 1, 2, 3][f - 1] || 0);
+    set(`/fx/${f}/time`, 'f', 0.3); // tempo (delay) 0..1 -> ~20..1000 ms
   }
 
   // DCA

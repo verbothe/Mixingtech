@@ -242,6 +242,20 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .step-val{min-width:120px;text-align:center;font-size:13px;font-weight:700;color:#fff;
   background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:7px 10px}
 
+/* ---- anti-microfonia ---- */
+.reset-btn.fb{color:#ef4444;border-color:rgba(239,68,68,.5)}
+
+/* ---- Tap Tempo ---- */
+.tap-panel{flex:none;width:160px;display:flex;flex-direction:column;align-items:center;gap:10px;
+  padding:18px 12px;background:var(--bg2);border-right:1px solid var(--line)}
+.tap-title{font-size:12px;font-weight:800;letter-spacing:1px;color:var(--cyan)}
+.tap-sub{font-size:11px;color:var(--muted);text-align:center;line-height:1.3}
+.tap-btn{width:116px;height:116px;border-radius:50%;background:var(--panel2);border:2px solid var(--cyan);
+  color:#fff;font-size:22px;font-weight:800;letter-spacing:1px;transition:background .08s,color .08s;margin-top:6px}
+.tap-btn.flash{background:var(--cyan);color:#042734}
+.tap-bpm{font-size:20px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
+.tap-ms{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+
 /* paisagem: cabeçalho numa linha só (logo · abas · status · engrenagem · mutes) */
 @media (orientation:landscape){
   .mix-top{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:6px 14px}

@@ -6,6 +6,7 @@ import {
   fmtDb, fmtHz, fmtPan, fmtGain, fmtHpf,
   fmtGateThr, fmtGateRange, fmtAtk, fmtHold, fmtRel,
   fmtCompThr, fmtRatio, fmtMgain, fmtMix, RATIOS,
+  eqFreqHz, hzToEqFreq, dbToEqGain,
 } from './maps.js';
 import { EqView } from './eq-view.js';
 import { CHANNELS, BUSES, FX, pad2 } from './model.js';
@@ -373,6 +374,40 @@ export class MixerView {
       const b = el('button', { class: 'mbtn primary on' }, 'LINK L&R');
       this.stripsEl.append(el('div', { class: 'master-panel' }, [b]));
     }
+    // Tap Tempo ao lado dos FX
+    if (this.group === 'fx' && this.spillDca == null) {
+      this.stripsEl.append(this._buildTapPanel());
+    }
+  }
+
+  // ---- Tap Tempo (delay no tempo da música) ----
+  _buildTapPanel() {
+    const bpmEl = el('div', { class: 'tap-bpm' }, '— BPM');
+    const msEl = el('div', { class: 'tap-ms' }, 'toque na batida');
+    const tapBtn = el('button', { class: 'tap-btn' }, 'TAP');
+    tapBtn.addEventListener('click', () => this._tap(bpmEl, msEl, tapBtn));
+    return el('div', { class: 'tap-panel' }, [
+      el('div', { class: 'tap-title' }, 'TAP TEMPO'),
+      el('div', { class: 'tap-sub' }, 'Delay no tempo da música'),
+      tapBtn, bpmEl, msEl,
+    ]);
+  }
+  _tap(bpmEl, msEl, btn) {
+    const now = Date.now();
+    if (!this._taps || now - (this._taps[this._taps.length - 1] || 0) > 2000) this._taps = [];
+    this._taps.push(now);
+    if (this._taps.length > 6) this._taps.shift();
+    btn.classList.add('flash'); setTimeout(() => btn.classList.remove('flash'), 120);
+    if (this._taps.length < 2) { bpmEl.textContent = '…'; msEl.textContent = 'toque de novo'; return; }
+    let sum = 0; for (let i = 1; i < this._taps.length; i++) sum += this._taps[i] - this._taps[i - 1];
+    let ms = sum / (this._taps.length - 1);
+    while (ms > 1000) ms /= 2; while (ms < 200) ms *= 2; // mantém na faixa musical
+    bpmEl.textContent = Math.round(60000 / ms) + ' BPM';
+    msEl.textContent = Math.round(ms) + ' ms';
+    const v = Math.max(0, Math.min(1, (ms - 20) / 980));
+    let any = false;
+    for (let f = 1; f <= FX; f++) if (this.state.get(`/fx/${f}/type`, 0) === 2) { this.source.send(`/fx/${f}/time`, [{ f: v }]); any = true; }
+    if (!any) this.source.send('/fx/3/time', [{ f: v }]); // fallback: FX 3 (Delay)
   }
 
   setSelected(c) {
@@ -567,6 +602,7 @@ export class ChannelDetail {
   _buildEq() {
     this.eqOnSw = sw('EQ', () => !!this.state.get(this._a('/eq/on'), 1), (v) => this.source.send(this._a('/eq/on'), [{ i: v ? 1 : 0 }]));
     const reset = el('button', { class: 'reset-btn', onclick: () => this._eqReset() }, 'RESET');
+    const fbBtn = el('button', { class: 'reset-btn fb', onclick: () => this._antiFeedback() }, '🎯 Microfonia');
 
     const colors = { hp: '#8b95a5', 1: '#ef4444', 2: '#22c55e', 3: '#eab308', 4: '#38bdf8' };
     this.bandTabs = {};
@@ -581,7 +617,7 @@ export class ChannelDetail {
     this.typeSeg = seg([{ v: 'bell', t: 'BELL' }, { v: 'shelf', t: 'SHELF' }], () => this._bandType(), (v) => this._setBandType(v), true);
 
     const graphSec = el('div', { class: 'section' }, [
-      el('div', { class: 'section-head' }, [el('span', { class: 'st' }, 'QuadCurve EQ'), this.eqOnSw, reset]),
+      el('div', { class: 'section-head' }, [el('span', { class: 'st' }, 'QuadCurve EQ'), this.eqOnSw, fbBtn, reset]),
       this.eqView.el,
     ]);
     const ctrlSec = el('div', { class: 'section' }, [
@@ -592,6 +628,27 @@ export class ChannelDetail {
     return [graphSec, ctrlSec];
   }
   _eqReset() { for (let b = 1; b <= 4; b++) { this.source.send(this._a(`/eq/${b}/g`), [{ f: 0.5 }]); } this.refresh(); }
+  _antiFeedback() {
+    const peak = this.eqView.findPeak();
+    if (!peak) { toast('Sem pico de microfonia claro agora.'); return; }
+    const hz = peak.hz;
+    // usa a banda cuja frequência está mais perto do pico
+    let band = 1, bestD = Infinity;
+    for (let b = 1; b <= 4; b++) {
+      const bf = eqFreqHz(this.state.get(this._a(`/eq/${b}/f`), 0.5));
+      const d = Math.abs(Math.log(bf) - Math.log(hz));
+      if (d < bestD) { bestD = d; band = b; }
+    }
+    this.source.send(this._a('/eq/on'), [{ i: 1 }]);
+    this.source.send(this._a(`/eq/${band}/f`), [{ f: hzToEqFreq(hz) }]);
+    this.source.send(this._a(`/eq/${band}/g`), [{ f: dbToEqGain(-6) }]);
+    this.source.send(this._a(`/eq/${band}/q`), [{ f: 0.12 }]); // Q estreito (notch)
+    this.eqView.markFeedback(hz);
+    this._selBand(band);
+    this.refresh();
+    const lbl = hz >= 1000 ? (hz / 1000).toFixed(1) + ' kHz' : Math.round(hz) + ' Hz';
+    toast(`Microfonia ~${lbl}: corte de -6 dB na banda ${band}`);
+  }
   _bandGet(p) {
     if (this.band === 'hp') return p === 'f' ? this.state.get(this._a('/preamp/hpf'), 0) : 0.5;
     return this.state.get(this._a(`/eq/${this.band}/${p}`), 0.5);
