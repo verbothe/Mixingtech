@@ -7,10 +7,10 @@ import { EqView } from './eq-view.js';
 import { CHANNELS, BUSES, pad2 } from './model.js';
 
 const FX = 4;            // buses de FX
-const STRIP_MIN = 92;    // largura-alvo por tira
-const SCALE = ['+12', '+6', '0', '-6', '-12', '-18', '-24', '-30'];
+// escala impressa sobre o medidor horizontal (esquerda → direita)
+const SCALE = ['Clip', '+12', '+6', '0', '-6', '-12', '-18', '-24', '-30'];
 
-/* ---------------- uma tira de canal ---------------- */
+/* ---------------- uma tira de canal (LINHA horizontal) ---------------- */
 class Strip {
   constructor(kind, index, state, source, onOpen) {
     this.kind = kind; this.index = index; this.state = state; this.source = source;
@@ -24,26 +24,30 @@ class Strip {
     this.muteBtn = el('button', { class: 'msbtn mute', onclick: (e) => { e.stopPropagation(); this._toggleMute(); } }, 'M');
     this.soloBtn = el('button', { class: 'msbtn solo', onclick: (e) => { e.stopPropagation(); this.solo = !this.solo; this.soloBtn.classList.toggle('on', this.solo); } }, 'S');
 
-    this.fader = new Fader({ onInput: (v) => this.source.send(`${this.prefix}/mix/fader`, [{ f: v }]) });
+    this.fader = new Fader({ vertical: false, onInput: (v) => this.source.send(`${this.prefix}/mix/fader`, [{ f: v }]) });
     const hcls = { ch: '', bus: 'h-gold', fx: 'h-purple', dca: 'h-green', lr: 'h-red' }[kind];
     if (hcls) this.fader.el.classList.add(hcls);
-    this.meter = new Meter({ width: 7, height: 120 });
-    this.clipEl = el('div', { class: 'chx-clip' }, ['Clip', el('span', { class: 'box' })]);
+    this.meter = new Meter({ width: 300, height: 10, vertical: false });
+    this.clipEl = el('div', { class: 'chx-clip' }, [el('span', { class: 'box' })]);
     const scale = el('div', { class: 'chx-scale' }, SCALE.map((t) => el('span', {}, t)));
-    const body = el('div', { class: 'chx-body' }, [
-      this.clipEl, scale,
-      el('div', { class: 'chx-fader' }, [this.fader.el]),
-      el('div', { class: 'chx-meter' }, [this.meter.canvas]),
+
+    const meterWrap = el('div', { class: 'chx-meter-wrap' }, [
+      this.clipEl,
+      el('div', { class: 'chx-meter' }, [this.meter.canvas, scale]),
+    ]);
+    const stack = el('div', { class: 'chx-stack' }, [
+      meterWrap,
+      el('div', { class: 'chx-fader-wrap' }, [this.fader.el]),
     ]);
 
     this.dbEl = el('div', { class: 'chx-db' });
     this.typeEl = el('div', { class: 'chx-type' });
     this.nameEl = el('div', { class: 'chx-name' });
-    this.foot = el('div', { class: 'chx-foot' }, [this.typeEl, this.nameEl]);
+    this.foot = el('div', { class: 'chx-foot' }, [el('div', { class: 'fin' }, [this.typeEl, this.nameEl])]);
 
     this.el = el('div', { class: 'chx ' + kind }, [
-      el('div', { class: 'chx-ms' }, [this.muteBtn, this.soloBtn]),
-      body, this.dbEl, this.foot,
+      el('div', { class: 'chx-ms' }, [this.soloBtn, this.muteBtn]),
+      stack, this.dbEl, this.foot,
     ]);
     // abre a tela de canal tocando no rótulo (não no fader), como no modelo
     if (kind === 'ch') { this.foot.style.cursor = 'pointer'; this.foot.addEventListener('click', () => onOpen(index)); }
@@ -77,10 +81,10 @@ class Strip {
     this.dbEl.textContent = fmtDb(fader) + ' dB';
     this.typeEl.textContent = this._typeLabel();
     this.nameEl.textContent = s.get(`${this.prefix}/config/name`, this._defName());
-    // cor do rótulo: DCA verde, Master vermelho; demais fundo branco + faixa no topo
-    if (this.kind === 'lr') { this.foot.style.background = 'var(--red)'; this.foot.style.borderTopColor = 'var(--red)'; this.foot.classList.add('dark'); }
-    else if (this.kind === 'dca') { this.foot.style.background = 'var(--green)'; this.foot.style.borderTopColor = 'var(--green)'; }
-    else { this.foot.style.background = '#eef2f6'; this.foot.style.borderTopColor = colorFor(s.get(`${this.prefix}/config/color`, this.index)); }
+    // cor do rótulo: DCA verde, Master vermelho; demais fundo branco + faixa na borda
+    if (this.kind === 'lr') { this.foot.style.background = 'var(--red)'; this.foot.style.borderLeftColor = 'var(--red)'; this.foot.classList.add('dark'); }
+    else if (this.kind === 'dca') { this.foot.style.background = 'var(--green)'; this.foot.style.borderLeftColor = 'var(--green)'; }
+    else { this.foot.style.background = '#eef2f6'; this.foot.style.borderLeftColor = colorFor(s.get(`${this.prefix}/config/color`, this.index)); }
     this.muteBtn.classList.toggle('on', !on);
   }
   setMeter(v) {
@@ -91,9 +95,9 @@ class Strip {
 
 /* ---------------- Mixer ---------------- */
 export class MixerView {
-  constructor({ state, source, onOpenDetail }) {
-    this.state = state; this.source = source; this.onOpenDetail = onOpenDetail;
-    this.group = 'ch'; this.bank = 0; this.perBank = 4; this.selected = null;
+  constructor({ state, source, onOpenDetail, onConfig }) {
+    this.state = state; this.source = source; this.onOpenDetail = onOpenDetail; this.onConfig = onConfig || (() => {});
+    this.group = 'ch'; this.selected = null;
     this.visible = [];
 
     this.groups = [
@@ -103,71 +107,58 @@ export class MixerView {
       { key: 'dca', label: 'DCA', kind: 'dca', count: 4 },
       { key: 'master', label: 'MASTER', kind: 'lr', count: 1 },
     ];
-    this.tabsEl = el('div', { class: 'group-tabs' }, this.groups.map((g) => {
-      g._tab = el('button', { class: 'gtab', onclick: () => this.setGroup(g.key) }, g.label);
+
+    // trilho lateral vertical (texto girado): gear • status • abas • logo
+    this.railGear = el('button', { class: 'rail-gear', onclick: () => this.onConfig() }, '⚙');
+    this.railDot = el('span', { class: 'd' });
+    this.railStatus = el('div', { class: 'rail-status' }, [this.railDot, el('span', { class: 't' }, 'procurando…')]);
+    this.tabsEl = el('div', { class: 'rail-tabs' }, this.groups.map((g) => {
+      g._tab = el('button', { class: 'rail-tab', onclick: () => this.setGroup(g.key) }, g.label);
       return g._tab;
     }));
+    const logo = el('div', { class: 'rail-logo' });
+    logo.innerHTML = '<svg viewBox="0 0 32 32" width="22" height="22" fill="none"><path d="M5 6 L16 15 L27 6 L23 6 L16 11 L9 6 Z" fill="#28b4e6"/><path d="M5 26 L16 17 L27 26 L23 26 L16 21 L9 26 Z" fill="#28b4e6"/><rect x="14.5" y="13" width="3" height="6" rx="1" fill="#28b4e6"/></svg>';
+    this.railEl = el('div', { class: 'mix-rail' }, [this.railGear, this.railStatus, this.tabsEl, logo]);
 
     this.stripsEl = el('div', { class: 'mixer-strips' });
-    this.prevBtn = el('button', { class: 'arrow', onclick: () => this.go(-1) }, '‹');
-    this.nextBtn = el('button', { class: 'arrow', onclick: () => this.go(1) }, '›');
-    this.dotsEl = el('div', { class: 'dots' });
-    this.pagerEl = el('div', { class: 'mix-pager' }, [this.prevBtn, this.dotsEl, this.nextBtn]);
-
-    this.el = el('div', { class: 'mixer' }, [this.tabsEl, this.stripsEl, this.pagerEl]);
+    this.el = el('div', { class: 'mixer' }, [this.railEl, this.stripsEl]);
 
     this.state.subscribeAny((address) => this._onChange(address));
-    const ro = new ResizeObserver(() => this._recalc());
-    ro.observe(this.el);
-    requestAnimationFrame(() => this._recalc());
+    this.render();
   }
 
   _curGroup() { return this.groups.find((g) => g.key === this.group); }
-  _banks() { const g = this._curGroup(); return Math.max(1, Math.ceil(g.count / this.perBank)); }
+  _recalc() { /* mantido por compatibilidade: layout agora é vertical e flexível */ }
 
-  _recalc() {
-    const w = this.stripsEl.clientWidth || this.el.clientWidth || window.innerWidth;
-    const per = Math.max(4, Math.min(16, Math.floor(w / STRIP_MIN)));
-    if (per !== this.perBank || !this._built) { this.perBank = per; this._built = true; this.render(); }
+  setStatus(ok, text) {
+    this.railStatus.classList.toggle('ok', !!ok);
+    this.railStatus.querySelector('.t').textContent = text || (ok ? 'Conectado' : 'procurando…');
   }
 
-  setGroup(key) { if (this.group === key) return; this.group = key; this.bank = 0; this.render(); }
-  go(d) { this.bank = Math.max(0, Math.min(this._banks() - 1, this.bank + d)); this.render(); }
+  setGroup(key) { if (this.group === key) return; this.group = key; this.render(); }
 
   render() {
     for (const g of this.groups) g._tab.classList.toggle('active', g.key === this.group);
     const g = this._curGroup();
-    const banks = this._banks();
-    if (this.bank >= banks) this.bank = banks - 1;
-
-    // pager só quando há mais de um banco
-    this.pagerEl.style.display = banks > 1 ? '' : 'none';
-    this.prevBtn.disabled = this.bank === 0;
-    this.nextBtn.disabled = this.bank === banks - 1;
-    this.dotsEl.innerHTML = '';
-    for (let i = 0; i < banks; i++) this.dotsEl.append(el('div', { class: 'dot' + (i === this.bank ? ' on' : '') }));
 
     this.stripsEl.innerHTML = '';
     this.visible = [];
-    const start = this.bank * this.perBank;
-    const end = Math.min(g.count, start + this.perBank);
-    for (let i = start + 1; i <= end; i++) {
+    for (let i = 1; i <= g.count; i++) {
       const st = new Strip(g.kind, g.kind === 'lr' ? 1 : i, this.state, this.source, (c) => this.onOpenDetail(c));
       if (st.kind === 'ch' && st.index === this.selected) st.el.classList.add('selected');
       this.visible.push(st);
       this.stripsEl.append(st.el);
     }
-    // painel lateral do MASTER (LINK L&R + MUTE 1-4)
+    // painel do MASTER (LINK L&R + MUTE 1-4) abaixo da tira
     if (this.group === 'master') {
       const mk = (label, primary) => {
         const b = el('button', { class: 'mbtn' + (primary ? ' primary on' : '') }, label);
         b.addEventListener('click', () => { if (!primary) b.classList.toggle('on'); });
         return b;
       };
-      const panel = el('div', { class: 'master-panel' }, [
+      this.stripsEl.append(el('div', { class: 'master-panel' }, [
         mk('LINK L&R', true), mk('MUTE 1'), mk('MUTE 2'), mk('MUTE 3'), mk('MUTE 4'),
-      ]);
-      this.stripsEl.append(panel);
+      ]));
     }
   }
 

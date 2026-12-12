@@ -107,24 +107,32 @@ export class Meter {
 
   draw() {
     const { ctx, dpr } = this;
-    const W = this.w * dpr, H = this.h * dpr;
+    // acompanha o tamanho real do canvas (medidores horizontais esticam via CSS)
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
+    if (cw && ch && (this.canvas.width !== Math.round(cw * dpr) || this.canvas.height !== Math.round(ch * dpr))) {
+      this.canvas.width = Math.round(cw * dpr); this.canvas.height = Math.round(ch * dpr);
+      this.w = cw; this.h = ch;
+    }
+    const W = this.canvas.width, H = this.canvas.height;
     ctx.clearRect(0, 0, W, H);
-    // fundo do medidor (trilho escuro)
     ctx.fillStyle = '#05080c'; ctx.fillRect(0, 0, W, H);
-    // decaimento do pico
     if (performance.now() - this._peakT > 900) this.peak = Math.max(this.level, this.peak - 0.01);
-    // verde a maior parte, amarelo perto do topo, laranja/vermelho no fim (estilo AX)
-    const grad = ctx.createLinearGradient(0, H, 0, 0);
-    grad.addColorStop(0.0, '#2ea043');
-    grad.addColorStop(0.72, '#3fd14d');
-    grad.addColorStop(0.86, '#d7c23a');
-    grad.addColorStop(0.95, '#e8902f');
-    grad.addColorStop(1.0, '#e8433f');
-    const lh = this.level * H;
-    ctx.fillStyle = grad; ctx.fillRect(0, H - lh, W, lh);
-    // linha de pico
-    const py = H - this.peak * H;
-    ctx.fillStyle = this.peak > 0.96 ? '#e8433f' : '#eef2f6';
-    ctx.fillRect(0, py - dpr, W, 1.5 * dpr);
+    // verde na maior parte, amarelo/laranja perto do fim, vermelho no clip (estilo AX)
+    const stops = (g) => { g.addColorStop(0.0, '#2ea043'); g.addColorStop(0.72, '#3fd14d'); g.addColorStop(0.86, '#d7c23a'); g.addColorStop(0.95, '#e8902f'); g.addColorStop(1.0, '#e8433f'); return g; };
+    if (this.vertical) {
+      const grad = stops(ctx.createLinearGradient(0, H, 0, 0));
+      const lh = this.level * H;
+      ctx.fillStyle = grad; ctx.fillRect(0, H - lh, W, lh);
+      const py = H - this.peak * H;
+      ctx.fillStyle = this.peak > 0.96 ? '#e8433f' : '#eef2f6';
+      ctx.fillRect(0, py - dpr, W, 1.5 * dpr);
+    } else {
+      const grad = stops(ctx.createLinearGradient(0, 0, W, 0));
+      const lw = this.level * W;
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, lw, H);
+      const px = this.peak * W;
+      ctx.fillStyle = this.peak > 0.96 ? '#e8433f' : '#eef2f6';
+      ctx.fillRect(px - dpr, 0, 1.5 * dpr, H);
+    }
   }
 }

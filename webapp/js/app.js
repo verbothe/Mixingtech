@@ -7,7 +7,7 @@ import { MonitorView } from './ui-monitor.js';
 import { el } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v7 · 2026-12-12';
+export const APP_VERSION = 'v8 · 2026-12-12';
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
@@ -81,7 +81,7 @@ class App {
     this.source.on('meters', ({ values }) => { const v = this._activeView(); if (v && v.setMeters) v.setMeters(values); });
     this.source.on('rta', (rta) => { if (this.detail) this.detail.setRta(rta); });
 
-    this.mixer = new MixerView({ state: this.state, source: this.source, onOpenDetail: (c) => this._openDetail(c) });
+    this.mixer = new MixerView({ state: this.state, source: this.source, onOpenDetail: (c) => this._openDetail(c), onConfig: () => this._setView('config') });
     this.monitor = new MonitorView({ state: this.state, source: this.source });
     this.detail = new ChannelDetail({ state: this.state, source: this.source, onClose: () => this._closeDetail() });
 
@@ -126,6 +126,8 @@ class App {
     this.view = v;
     for (const k of Object.keys(this.navItems)) this.navItems[k].classList.toggle('active', k === v);
     this.viewHost.innerHTML = '';
+    // no mixer o próprio trilho lateral traz logo/status/config, então escondemos a barra superior
+    if (this.vhead) this.vhead.style.display = v === 'mixer' ? 'none' : '';
     if (v === 'mixer') { this.viewHost.append(this.mixer.el); this.mixer._recalc && this.mixer._recalc(); }
     else if (v === 'monitor') { this.viewHost.append(this.monitor.el); this.monitor.refresh(); }
     else this.viewHost.append(this._buildConfig());
@@ -170,12 +172,15 @@ class App {
 
   _onStatus(st) {
     this._status = st;
+    const ok = st.connected || st.offline;
     if (this.statusDot) {
-      const ok = st.connected || st.offline;
       this.statusDot.className = 'status-dot ' + (ok ? 'ok' : st.connecting ? 'wait' : 'bad');
       if (this.statusWrap) this.statusWrap.classList.toggle('ok', !!ok);
       this.statusText.textContent = st.offline ? 'Offline (demo)'
         : st.connected ? (st.model || 'Conectado') : st.connecting ? 'conectando…' : 'procurando…';
+    }
+    if (this.mixer && this.mixer.setStatus) {
+      this.mixer.setStatus(ok, st.offline ? 'Demo' : st.connected ? (st.model || 'Conectado') : st.connecting ? 'conectando…' : 'procurando…');
     }
     if (!this._snapshotted && (st.connected || st.offline || st.connecting)) {
       this._snapshotted = true; setTimeout(() => this.source.snapshot(), 50);
