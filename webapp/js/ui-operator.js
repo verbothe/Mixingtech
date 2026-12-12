@@ -64,7 +64,7 @@ class Strip {
   }
 
   _buildVertical(finKids) {
-    this.clipEl = el('div', { class: 'vclip' }, [el('span', { class: 'box' })]);
+    this.clipEl = el('div', { class: 'vclip' }, [el('span', { class: 'ct' }, 'Clip'), el('span', { class: 'box' })]);
     // escala vertical (sem "Clip": o box acima já o representa)
     const scale = el('div', { class: 'vscale' }, SCALE.slice(1).map((t) => el('span', {}, t)));
     const body = el('div', { class: 'vstrip-body' }, [
@@ -155,6 +155,7 @@ export class MixerView {
       g._topTab = el('button', { class: 'mix-tab', onclick: () => this.setGroup(g.key) }, g.label);
       return g._topTab;
     }));
+    this.topTabsEl.append(el('button', { class: 'mix-tab plus', onclick: () => {} }, '+'));
     this.mixTop = el('div', { class: 'mix-top' }, [
       el('div', { class: 'mt-head' }, [topLogo, el('div', { class: 'mt-title' }, 'AX·Mix'), this.topStatus, topGear]),
       this.topTabsEl,

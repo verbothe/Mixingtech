@@ -148,6 +148,17 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
   padding:10px 12px 9px;position:relative;white-space:nowrap}
 .mix-tab.active{color:var(--cyan)}
 .mix-tab.active::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:2px;background:var(--cyan)}
+.mix-tab.plus{color:var(--muted2);font-size:18px;font-weight:600;padding:6px 12px}
+/* paisagem: cabeçalho numa linha só (logo · abas · status · engrenagem) */
+@media (orientation:landscape){
+  .mix-top{display:flex;align-items:center;gap:12px;padding:6px 14px}
+  .mix-top .mt-head{display:contents}
+  .mt-logo{order:0}
+  .mt-title{order:1}
+  .mix-tabs{order:2;flex:1 1 auto;padding:0}
+  .mt-status{order:3;margin-left:auto}
+  .mt-gear{order:4}
+}
 
 /* ---- tira vertical (RETRATO, estilo console) ---- */
 .vstrip{flex:none;width:92px;display:flex;flex-direction:column;background:var(--bg2);
@@ -159,8 +170,10 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .vstrip-fader{flex:none;width:30px;display:flex;justify-content:center}
 .vstrip-fader .fader.vertical{width:30px;height:100%}
 .vstrip-meter{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:0}
-.vclip{flex:none;width:16px;height:8px;border-radius:2px;background:#2a1414}
-.vclip.on{background:var(--red)}
+.vclip{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px}
+.vclip .ct{font-size:7px;color:rgba(230,238,245,.5);line-height:1;letter-spacing:.3px}
+.vclip .box{width:16px;height:7px;border-radius:2px;background:#2a1414}
+.vclip.on .box{background:var(--red)}
 .vmeter-row{flex:1;min-height:0;display:flex;gap:2px;align-items:stretch}
 .vscale{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;padding:1px 0}
 .vscale span{font-size:7px;color:rgba(230,238,245,.42);line-height:1;font-variant-numeric:tabular-nums}
