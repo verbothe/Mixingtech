@@ -1,8 +1,8 @@
-// app.js — ponto de entrada do PWA. Liga fonte -> estado -> interface.
+// app.js — ponto de entrada do PWA. Navegação inferior + telas fixas.
 
 import { makeSource } from './sources.js';
 import { MixerState } from './state.js';
-import { OperatorView } from './ui-operator.js';
+import { MixerView, ChannelDetail } from './ui-operator.js';
 import { MonitorView } from './ui-monitor.js';
 import { el } from './widgets.js';
 
@@ -12,29 +12,25 @@ class App {
   constructor(root) {
     this.root = root;
     this.state = new MixerState();
-    this.source = null;
-    this.operator = null;
-    this.monitor = null;
-    this.view = 'operator';
+    this.view = 'mixer';
+    this.detailOpen = false;
     this._snapshotted = false;
     this._installEvent = null;
-    this._showConnect();
+    this._status = { connected: false };
     this._listenInstall();
+    this._showConnect();
   }
 
-  // ---------- Tela de conexão ----------
+  /* ---------------- Conexão ---------------- */
   _showConnect() {
     const saved = this._loadConn();
-    const host = el('input', { class: 'field', type: 'text', value: saved.host || location.hostname || 'localhost', placeholder: 'IP do PC com a ponte' });
+    const host = el('input', { class: 'field', type: 'text', value: saved.host || location.hostname || 'localhost' });
     const port = el('input', { class: 'field', type: 'number', value: saved.port || 8080 });
-
     const liveBtn = el('button', { class: 'btn primary' }, 'Conectar à mesa (ao vivo)');
     liveBtn.addEventListener('click', () => {
       const h = host.value.trim() || 'localhost'; const p = parseInt(port.value, 10) || 8080;
-      this._saveConn({ host: h, port: p });
-      this._start('live', `ws://${h}:${p}`);
+      this._saveConn({ host: h, port: p }); this._start('live', `ws://${h}:${p}`);
     });
-
     const offlineBtn = el('button', { class: 'btn' }, '▶ Modo Offline (Demo) — sem mesa');
     offlineBtn.addEventListener('click', () => this._start('offline', null));
 
@@ -54,124 +50,146 @@ class App {
       ]),
       this._installHint(),
     ]);
-    this.root.innerHTML = '';
-    this.root.append(screen);
+    this.root.innerHTML = ''; this.root.append(screen);
   }
 
-  // ---------- Início da sessão ----------
+  /* ---------------- Sessão ---------------- */
   _start(mode, wsUrl) {
     this.mode = mode;
     this.source = makeSource(mode, wsUrl);
     this.source.on('osc', (m) => this.state.applyOsc(m));
     this.source.on('status', (st) => this._onStatus(st));
-    this.source.on('meters', ({ values }) => this._activeView() && this._activeView().setMeters(values));
-    this.source.on('rta', (rta) => { if (this.operator) this.operator.setRta(rta); });
+    this.source.on('meters', ({ values }) => { const v = this._activeView(); if (v && v.setMeters) v.setMeters(values); });
+    this.source.on('rta', (rta) => { if (this.detail) this.detail.setRta(rta); });
 
-    this.operator = new OperatorView({ state: this.state, source: this.source });
+    this.mixer = new MixerView({ state: this.state, source: this.source, onOpenDetail: (c) => this._openDetail(c) });
     this.monitor = new MonitorView({ state: this.state, source: this.source });
+    this.detail = new ChannelDetail({ state: this.state, source: this.source, onClose: () => this._closeDetail() });
 
     this._buildShell();
     this.source.connect();
     this._loop();
   }
 
-  _onStatus(st) {
-    if (this.statusDot) {
-      const ok = st.connected || st.offline;
-      this.statusDot.className = 'status-dot ' + (ok ? 'ok' : st.connecting ? 'wait' : 'bad');
-      this.statusText.textContent = st.offline ? 'OFFLINE (DEMO)'
-        : st.connected ? `MESA: ${st.model || 'conectada'}`
-        : st.connecting ? 'conectando…' : 'procurando ponte/mesa…';
-    }
-    if (!this._snapshotted && (st.connected || st.offline || st.connecting)) {
-      this._snapshotted = true;
-      setTimeout(() => this.source.snapshot(), 50);
-    }
-  }
-
   _buildShell() {
+    this.vtitle = el('div', { class: 'vtitle' }, 'Mixer');
     this.statusDot = el('div', { class: 'status-dot wait' });
     this.statusText = el('span', { class: 'status-text' }, '…');
+    const vhead = el('div', { class: 'vhead' }, [this.vtitle, el('div', { class: 'status' }, [this.statusDot, this.statusText])]);
 
-    const opBtn = el('button', { class: 'tab active', onclick: () => this._setView('operator') }, 'Operador');
-    const monBtn = el('button', { class: 'tab', onclick: () => this._setView('monitor') }, 'Meu Fone');
-    this.tabs = { operator: opBtn, monitor: monBtn };
+    this.viewHost = el('div', { class: 'view-host' });
 
-    const installBtn = el('button', { class: 'btn ghost', onclick: () => this._install() }, 'Instalar');
-    if (!this._installEvent) installBtn.style.display = 'none';
-    this.installBtn = installBtn;
-
-    const back = el('button', { class: 'btn ghost', onclick: () => this._disconnect() }, '⟲ Trocar');
-
-    const bar = el('div', { class: 'topbar' }, [
-      el('div', { class: 'brand' }, 'MIX·MONITOR'),
-      el('div', { class: 'tabs' }, [opBtn, monBtn]),
-      el('div', { class: 'status' }, [this.statusDot, this.statusText]),
-      el('div', { class: 'actions' }, [installBtn, back]),
+    this.navItems = {};
+    const nav = el('div', { class: 'bottom-nav' }, [
+      this._navItem('mixer', '🎚️', 'Mixer'),
+      this._navItem('monitor', '🎧', 'Meu Fone'),
+      this._navItem('config', '⚙️', 'Config'),
     ]);
 
-    this.viewHost = el('div', { class: 'view-host' }, [this.operator.el]);
+    this.vhead = vhead;
     this.root.innerHTML = '';
-    this.root.append(el('div', { class: 'app-shell' }, [bar, this.viewHost]));
+    this.root.append(el('div', { class: 'app-shell' }, [vhead, this.viewHost, nav]));
+    this._setView('mixer');
+  }
+
+  _navItem(key, icon, label) {
+    const b = el('button', { class: 'nav-item', onclick: () => this._setView(key) }, [
+      el('div', { class: 'ic' }, icon), el('div', {}, label),
+    ]);
+    this.navItems[key] = b; return b;
   }
 
   _setView(v) {
+    if (this.detailOpen) this._closeDetail();
     this.view = v;
-    this.tabs.operator.classList.toggle('active', v === 'operator');
-    this.tabs.monitor.classList.toggle('active', v === 'monitor');
+    for (const k of Object.keys(this.navItems)) this.navItems[k].classList.toggle('active', k === v);
+    this.vtitle.textContent = v === 'mixer' ? 'Mixer' : v === 'monitor' ? 'Meu Fone' : 'Configurações';
     this.viewHost.innerHTML = '';
-    this.viewHost.append(v === 'operator' ? this.operator.el : this.monitor.el);
-    if (v === 'operator') this.operator.refreshDetail();
-    else this.monitor.refresh();
+    if (v === 'mixer') { this.viewHost.append(this.mixer.el); this.mixer._recalc && this.mixer._recalc(); }
+    else if (v === 'monitor') { this.viewHost.append(this.monitor.el); this.monitor.refresh(); }
+    else this.viewHost.append(this._buildConfig());
   }
 
-  _activeView() { return this.view === 'operator' ? this.operator : this.monitor; }
+  _activeView() { return this.view === 'mixer' ? this.mixer : this.view === 'monitor' ? this.monitor : null; }
 
-  _disconnect() {
-    if (this.source) this.source.disconnect();
-    this._snapshotted = false;
-    cancelAnimationFrame(this._raf);
-    this.state = new MixerState();
-    this._showConnect();
+  _openDetail(c) {
+    this.detailOpen = true;
+    document.body.append(this.detail.el);
+    this.detail.open(c);
+  }
+  _closeDetail() {
+    this.detailOpen = false;
+    if (this.detail.el.parentNode) this.detail.el.parentNode.removeChild(this.detail.el);
+  }
+
+  _buildConfig() {
+    const st = this._status;
+    const installBtn = el('button', { class: 'btn' }, 'Instalar na tela de início');
+    installBtn.addEventListener('click', () => this._install());
+    if (!this._installEvent) installBtn.style.display = 'none';
+    const trocar = el('button', { class: 'btn' }, 'Trocar conexão');
+    trocar.addEventListener('click', () => this._disconnect());
+    return el('div', { class: 'config' }, [
+      el('div', { class: 'kv' }, [el('b', {}, 'Modo'), el('span', {}, this.mode === 'offline' ? 'Offline (Demo)' : 'Ao vivo')]),
+      el('div', { class: 'kv' }, [el('b', {}, 'Mesa'), el('span', {}, st.model || st.mixer || '—')]),
+      el('div', { class: 'kv' }, [el('b', {}, 'Estado'), el('span', {}, st.connected || st.offline ? 'conectado' : 'sem conexão')]),
+      installBtn, trocar,
+      el('p', { class: 'muted small' }, 'Mix·Monitor — controlador para Behringer X-Air. Uso local pela ponte; a demo roda sem mesa.'),
+      this._installHint(),
+    ]);
+  }
+
+  _onStatus(st) {
+    this._status = st;
+    if (this.statusDot) {
+      const ok = st.connected || st.offline;
+      this.statusDot.className = 'status-dot ' + (ok ? 'ok' : st.connecting ? 'wait' : 'bad');
+      this.statusText.textContent = st.offline ? 'Offline (demo)'
+        : st.connected ? (st.model || 'conectada') : st.connecting ? 'conectando…' : 'procurando…';
+    }
+    if (!this._snapshotted && (st.connected || st.offline || st.connecting)) {
+      this._snapshotted = true; setTimeout(() => this.source.snapshot(), 50);
+    }
+    if (this.view === 'config') this._setView('config'); // atualiza infos
   }
 
   _loop() {
     const tick = () => {
-      const v = this._activeView();
-      if (v) v.draw();
+      if (this.detailOpen) this.detail.draw();
+      else { const v = this._activeView(); if (v && v.draw) v.draw(); }
       this._raf = requestAnimationFrame(tick);
     };
     this._raf = requestAnimationFrame(tick);
   }
 
-  // ---------- PWA install ----------
+  _disconnect() {
+    if (this.source) this.source.disconnect();
+    cancelAnimationFrame(this._raf);
+    this._snapshotted = false; this.detailOpen = false;
+    this.state = new MixerState();
+    this._showConnect();
+  }
+
+  /* ---------------- PWA ---------------- */
   _listenInstall() {
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault(); this._installEvent = e;
-      if (this.installBtn) this.installBtn.style.display = '';
-    });
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); this._installEvent = e; });
   }
   async _install() {
     if (!this._installEvent) return;
-    this._installEvent.prompt();
-    await this._installEvent.userChoice;
-    this._installEvent = null;
-    if (this.installBtn) this.installBtn.style.display = 'none';
+    this._installEvent.prompt(); await this._installEvent.userChoice; this._installEvent = null;
+    if (this.view === 'config') this._setView('config');
   }
   _installHint() {
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
     return el('p', { class: 'muted small' }, isIos
-      ? 'iPhone: toque em Compartilhar e "Adicionar à Tela de Início" para instalar.'
+      ? 'iPhone: toque em Compartilhar e "Adicionar à Tela de Início".'
       : 'Dica: no navegador, use "Instalar app" / "Adicionar à tela de início".');
   }
-
   _loadConn() { try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (_) { return {}; } }
   _saveConn(c) { try { localStorage.setItem(LS_KEY, JSON.stringify(c)); } catch (_) {} }
 }
 
-// Service worker (instalação PWA / cache do shell)
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
-
 window.addEventListener('DOMContentLoaded', () => new App(document.getElementById('app')));
