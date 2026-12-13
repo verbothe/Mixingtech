@@ -8,7 +8,7 @@ import { Scenes } from './scenes.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v25 · 2026-12-13';
+export const APP_VERSION = 'v26 · 2026-12-13';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -36,6 +36,16 @@ const iconMixer = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="n
 const iconHeadphone = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/><rect x="17" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/></svg>';
 const iconGear = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>';
 const iconScenes = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/></svg>';
+const iconSearch = () => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>';
+const iconCopy = () => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+const iconEdit = () => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+const iconRefresh = () => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>';
+const iconLock = () => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const iconPause = () => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg>';
+const iconShare = () => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="M8.1 11 15.9 7M8.1 13l7.8 4"/></svg>';
+const iconSliders = () => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.3" fill="var(--panel)"/><circle cx="15" cy="16" r="2.3" fill="var(--panel)"/></svg>';
+// quantos fones a sala mostra (como no AX Control de referência: 8)
+const FONES = 8;
 
 class App {
   constructor(root) {
@@ -52,42 +62,105 @@ class App {
 
   /* ---------------- Conexão ---------------- */
   _showConnect() {
-    const saved = this._loadConn();
-    const host = el('input', { class: 'field', type: 'text', value: saved.host || location.hostname || 'localhost' });
-    const port = el('input', { class: 'field', type: 'number', value: saved.port || 8080 });
-    const liveBtn = el('button', { class: 'btn primary' }, 'Conectar à mesa (ao vivo)');
-    liveBtn.addEventListener('click', () => {
-      const h = host.value.trim() || 'localhost'; const p = parseInt(port.value, 10) || 8080;
-      this._saveConn({ host: h, port: p }); this._start('live', `ws://${h}:${p}`);
-    });
-    const offlineBtn = el('button', { class: 'btn' }, '▶ Abrir demonstração (sem mesa)');
-    offlineBtn.addEventListener('click', () => this._start('offline', null));
+    this._inRoom = false;
+    // cartão "procurar mesa"
+    const scanBtn = el('button', { class: 'btn scan-btn' }, [el('span', {}, 'Procurar de novo'), el('span', { class: 'scan-spin', html: iconRefresh() })]);
+    scanBtn.addEventListener('click', () => this._scan(scanBtn));
+    const ipRow = el('button', { class: 'scan-ip' }, [
+      el('span', { class: 'ip-ic', html: iconSearch() }),
+      el('span', { class: 'ip-lbl' }, 'Ver todas as mesas ou conectar por IP'),
+      el('span', { class: 'chev' }, '›'),
+    ]);
+    ipRow.addEventListener('click', () => this._showConnectIp());
+    const scanCard = el('div', { class: 'card scan-card' }, [
+      el('div', { class: 'scan-top' }, [
+        el('div', { class: 'ic-badge', html: iconSearch() }),
+        el('div', { class: 'scan-txt' }, [
+          el('b', {}, 'Nenhuma mesa encontrada'),
+          el('span', {}, 'Confira se a mesa está ligada e no mesmo Wi-Fi deste aparelho.'),
+        ]),
+      ]),
+      scanBtn,
+      el('div', { class: 'scan-div' }),
+      ipRow,
+    ]);
 
+    const roomCard = el('button', { class: 'list-card', onclick: () => this._showRoom() }, [
+      el('div', { class: 'ic-badge mon', html: iconHeadphone() }),
+      el('div', { class: 'lc-txt' }, [el('b', {}, 'Monitor Pessoal'), el('span', {}, 'Cada músico no controle do próprio fone')]),
+      el('div', { class: 'chev' }, '›'),
+    ]);
     const demoCard = el('button', { class: 'list-card', onclick: () => this._start('offline', null) }, [
-      el('div', { class: 'ic-badge' }, '✦'),
-      el('div', { class: 'lc-txt' }, [el('b', {}, 'Demonstração'), el('span', {}, 'Monte a mix sem a mesa. Mixer, EQ, RTA e Meu Fone.')]),
+      el('div', { class: 'ic-badge demo' }, '✦'),
+      el('div', { class: 'lc-txt' }, [el('b', {}, 'Demonstração'), el('span', {}, 'Monte a mix sem a mesa. Cada modelo guarda onde você parou.')]),
       el('div', { class: 'chev' }, '›'),
     ]);
 
     const screen = el('div', { class: 'screen connect' }, [
-      axLogo(),
+      el('div', { class: 'cx-top' }, [axLogo(), el('span', { class: 'sp' }), el('div', { class: 'cx-badge' }, 'Local')]),
       el('div', { class: 'hello' }, 'Bem-vindo'),
-      el('div', { class: 'hello-sub' }, 'Controlador para mesas Behringer X-Air (XR18/XR16/XR12).'),
+      el('div', { class: 'hello-sub' }, 'Nenhuma mesa na rede agora.'),
+      scanCard,
+      roomCard,
       demoCard,
-      el('div', { class: 'card' }, [
-        el('h3', {}, 'Conectar à mesa'),
-        el('p', { class: 'muted' }, 'Requer a Ponte rodando no PC do operador, na mesma rede Wi-Fi da mesa. A ponte acha a mesa sozinha — você não digita o IP da mesa, nem perde a conexão se ela cair e voltar.'),
-        el('div', { class: 'row' }, [el('label', {}, ['PC / Ponte', host]), el('label', {}, ['Porta', port])]),
-        liveBtn,
-      ]),
       this._installHint(),
       el('div', { class: 'build-tag' }, APP_VERSION),
     ]);
     this.root.innerHTML = ''; this.root.append(screen);
   }
 
+  /** Sonda a ponte: só entra "ao vivo" se ela responder; senão, segue mostrando
+      "nenhuma mesa". Assim o botão "Procurar de novo" não leva pra lugar nenhum
+      quando não há mesa. */
+  _scan(btn) {
+    const saved = this._loadConn();
+    const host = saved.host || location.hostname || 'localhost';
+    const port = saved.port || 8080;
+    btn.classList.add('scanning');
+    let done = false, ws;
+    const finish = (ok) => {
+      if (done) return; done = true;
+      btn.classList.remove('scanning');
+      if (ok) { this._saveConn({ host, port }); this._start('live', `ws://${host}:${port}`); }
+      else { try { ws && ws.close(); } catch (_) {} this._toast('Nenhuma mesa encontrada'); }
+    };
+    try {
+      ws = new WebSocket(`ws://${host}:${port}`);
+      ws.onopen = () => finish(true);
+      ws.onerror = () => finish(false);
+      setTimeout(() => finish(false), 3000);
+    } catch (_) { finish(false); }
+  }
+
+  _showConnectIp() {
+    this._inRoom = false;
+    const saved = this._loadConn();
+    const host = el('input', { class: 'field', type: 'text', value: saved.host || location.hostname || 'localhost' });
+    const port = el('input', { class: 'field', type: 'number', value: saved.port || 8080 });
+    const liveBtn = el('button', { class: 'btn primary' }, 'Conectar');
+    liveBtn.addEventListener('click', () => {
+      const h = host.value.trim() || 'localhost'; const p = parseInt(port.value, 10) || 8080;
+      this._saveConn({ host: h, port: p }); this._start('live', `ws://${h}:${p}`);
+    });
+    const screen = el('div', { class: 'screen connect' }, [
+      axLogo(),
+      el('div', { class: 'hello' }, 'Conectar à mesa'),
+      el('div', { class: 'hello-sub' }, 'Pela Ponte, na mesma rede Wi-Fi da mesa.'),
+      el('div', { class: 'card' }, [
+        el('p', { class: 'muted' }, 'A ponte acha a mesa sozinha — você não digita o IP da mesa, nem perde a conexão se ela cair e voltar.'),
+        el('div', { class: 'row' }, [el('label', {}, ['PC / Ponte', host]), el('label', {}, ['Porta', port])]),
+        liveBtn,
+      ]),
+      el('button', { class: 'linkbtn', onclick: () => this._showConnect() }, '‹ Voltar'),
+      el('div', { class: 'build-tag' }, APP_VERSION),
+    ]);
+    this.root.innerHTML = ''; this.root.append(screen);
+  }
+
   /* ---------------- Sessão ---------------- */
-  _start(mode, wsUrl) {
+  // cria a fonte (ponte/demo) e as views, SEM navegar. Reutilizável pela sala.
+  _ensureSource(mode, wsUrl) {
+    if (this.source) return;
     this.mode = mode;
     this.source = makeSource(mode, wsUrl);
     this.source.on('osc', (m) => this.state.applyOsc(m));
@@ -100,11 +173,12 @@ class App {
     this.detail = new ChannelDetail({ state: this.state, source: this.source, onClose: () => this._closeDetail() });
 
     this.source.connect();
-    this._showRole();
   }
+  _start(mode, wsUrl) { this._ensureSource(mode, wsUrl); this._showRole(); }
 
   /* ---------------- Login (quem é quem) ---------------- */
   _showRole() {
+    this._inRoom = false;
     const li = (t) => el('li', {}, [el('span', { class: 'ck' }, '✓'), el('span', {}, t)]);
     const card = (cls, ic, title, sub, items, link, onClick) => el('button', { class: 'role-card ' + cls, onclick: onClick }, [
       el('div', { class: 'rc-ic ' + cls }, ic),
@@ -159,6 +233,7 @@ class App {
   }
 
   _buildShell() {
+    this._inRoom = false;
     this.statusDot = el('div', { class: 'status-dot wait' });
     this.statusText = el('span', { class: 'status-text' }, '…');
     this.statusWrap = el('div', { class: 'status' }, [this.statusDot, this.statusText]);
@@ -225,6 +300,205 @@ class App {
     const d = this.detail.el;
     if (d.parentNode) d.parentNode.removeChild(d);
     if (this.mixer && this.mixer.setSelected) this.mixer.setSelected(null);
+  }
+
+  /* ================= Monitor Pessoal (sala do host) ================= */
+  _roomState() {
+    if (this._room) return this._room;
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem('xair.room') || '{}'); } catch (_) {}
+    this._room = {
+      code: s.code || this._genCode(),
+      autoOpen: s.autoOpen !== false, // padrão ligado
+      approve: !!s.approve,           // padrão desligado
+      paused: !!s.paused,
+      lockedAll: !!s.lockedAll,
+      names: s.names || {},
+    };
+    this._saveRoom();
+    return this._room;
+  }
+  _saveRoom() { try { localStorage.setItem('xair.room', JSON.stringify(this._room)); } catch (_) {} }
+  _genCode() {
+    const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let s = ''; for (let i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)];
+    return 'IEM-' + s;
+  }
+  _copy(t) {
+    const ok = () => this._toast('Código copiado');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(ok).catch(() => this._copyFallback(t, ok));
+    } else this._copyFallback(t, ok);
+  }
+  _copyFallback(t, ok) {
+    try { const ta = el('textarea', {}); ta.value = t; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); ok(); }
+    catch (_) { this._toast('Copie: ' + t); }
+  }
+
+  _showRoom() {
+    this._inRoom = true;
+    this.view = null; // não é mixer/monitor
+    const r = this._roomState();
+    const tab = this._roomTab || (this._roomTab = 'fones');
+    const connected = !!(this.source && this._status && (this._status.connected || this._status.offline));
+    const demo = !!(this.source && this._status && this._status.offline && !this._status.connected);
+
+    // engrenagem (abre o menu de ajustes da sala)
+    const gear = el('button', { class: 'room-gear', 'aria-label': 'Ajustes', html: iconSliders() });
+    gear.addEventListener('click', () => this._roomMenu());
+
+    const header = el('div', { class: 'room-head' }, [
+      el('div', { class: 'room-title-row' }, [el('h1', { class: 'room-title' }, 'Monitor Pessoal'), gear]),
+      el('div', { class: 'room-status' }, [
+        el('span', { class: 'rs-dot' + (connected ? ' ok' : '') }),
+        el('span', {}, connected ? (demo ? 'Mesa (demo)' : 'Mesa') : 'Sem conexão'),
+      ]),
+    ]);
+
+    // abas Fones / Membros
+    const tabBtn = (key, label, count) => {
+      const b = el('button', { class: 'room-tab' + (tab === key ? ' active' : '') }, [el('span', {}, label), el('span', { class: 'rt-count' }, String(count))]);
+      b.addEventListener('click', () => { this._roomTab = key; this._showRoom(); });
+      return b;
+    };
+    const tabs = el('div', { class: 'room-tabs' }, [tabBtn('fones', 'Fones', `0/${FONES}`), tabBtn('membros', 'Membros', '0')]);
+
+    // código
+    const copyBtn = el('button', { class: 'code-copy', 'aria-label': 'Copiar', html: iconCopy() });
+    copyBtn.addEventListener('click', () => this._copy(r.code));
+    const codeCard = el('div', { class: 'code-card' }, [
+      el('span', { class: 'code-lbl' }, 'Código'), el('span', { class: 'code-val' }, r.code), el('span', { class: 'sp' }), copyBtn,
+    ]);
+
+    // estado (fechado / aberto / pausado)
+    let stateCard;
+    if (!connected) {
+      const openDemo = el('button', { class: 'btn', onclick: () => this._roomOpenDemo() }, '▶ Abrir demonstração');
+      const conn = el('button', { class: 'btn', onclick: () => this._showConnectIp() }, 'Conectar à mesa');
+      stateCard = el('div', { class: 'state-card closed' }, [
+        el('b', {}, 'Monitor Pessoal fechado'),
+        el('span', {}, 'Conecte na mesa para abrir o Monitor Pessoal.'),
+        el('div', { class: 'state-acts' }, [openDemo, conn]),
+      ]);
+    } else {
+      stateCard = el('div', { class: 'state-card open' + (r.paused ? ' paused' : '') }, [
+        el('b', {}, r.paused ? 'Monitor Pessoal pausado' : 'Monitor Pessoal aberto'),
+        el('span', {}, r.paused ? 'Os fones estão em pausa. Retome quando quiser.'
+          : (demo ? 'Demonstração — monte os fones livremente.' : 'Os músicos já podem entrar pelo app com o código.')),
+      ]);
+    }
+
+    const info = el('div', { class: 'room-info' }, [
+      el('span', { class: 'ri-ic', html: iconShare() }),
+      el('span', {}, 'Nesta mesa os músicos entram pelo seu app. Deixe ele aberto e conectado à mesa enquanto eles tocam.'),
+    ]);
+
+    const body = tab === 'membros' ? this._roomMembros(r) : this._roomFones(connected, r);
+    const back = el('button', { class: 'linkbtn', onclick: () => this._showConnect() }, '‹ Voltar');
+
+    const screen = el('div', { class: 'screen room' }, [
+      el('div', { class: 'cx-top' }, [axLogo(), el('span', { class: 'sp' }), el('div', { class: 'cx-badge' }, demo ? 'Demo' : 'Local')]),
+      header, tabs, codeCard, stateCard, info, body, back,
+    ]);
+    this.root.innerHTML = ''; this.root.append(screen);
+  }
+
+  _roomFones(connected, r) {
+    const list = el('div', { class: 'fone-list' });
+    for (let n = 1; n <= FONES; n++) {
+      const name = r.names[n] || `Fone ${n}`;
+      const locked = r.lockedAll;
+      const row = el('button', { class: 'fone-row' + (locked ? ' locked' : '') }, [
+        el('div', { class: 'fone-av', html: iconHeadphone() }),
+        el('div', { class: 'fone-txt' }, [
+          el('div', { class: 'fone-line' }, [
+            el('span', { class: 'aux-badge' }, [el('span', { class: 'ab-dot' }), `AUX ${n}`]),
+            el('span', { class: 'fone-name' }, name),
+          ]),
+          el('span', { class: 'fone-status' }, locked ? 'Travado' : 'Livre'),
+        ]),
+        locked ? el('span', { class: 'fone-lock', html: iconLock() }) : el('span', { class: 'chev' }, '›'),
+      ]);
+      row.addEventListener('click', () => {
+        if (!connected) { this._toast('Abra o Monitor Pessoal para ajustar os fones.'); return; }
+        if (r.lockedAll) { this._toast('Fones travados. Destrave em ⚙ para ajustar.'); return; }
+        this._showFoneMix(n);
+      });
+      list.append(row);
+    }
+    return list;
+  }
+
+  _roomMembros(r) {
+    return el('div', { class: 'room-empty' }, [
+      el('div', { class: 'ic-badge', html: iconShare() }),
+      el('b', {}, 'Ninguém entrou ainda'),
+      el('span', {}, `Compartilhe o código ${r.code} com os músicos. Quem entrar aparece aqui.`),
+    ]);
+  }
+
+  _roomOpenDemo() {
+    this._ensureSource('offline', null);
+    this._showRoom();
+    setTimeout(() => { try { this.source.snapshot && this.source.snapshot(); } catch (_) {} this._showRoom(); }, 80);
+  }
+
+  _showFoneMix(n) {
+    this._inRoom = false;
+    this.monitor.lockBus(n);
+    this.view = 'monitor';
+    const back = el('button', { class: 'topnav-item', title: 'Voltar aos fones', onclick: () => this._showRoom() }, '‹');
+    const title = el('div', { class: 'fonemix-title' }, `Fone ${n} · AUX ${n}`);
+    const topbar = el('div', { class: 'topbar' }, [back, title, el('span', { class: 'sp' })]);
+    const mainCol = el('div', { class: 'main-col' }, [topbar, el('div', { class: 'view-host' }, [this.monitor.el])]);
+    this.root.innerHTML = '';
+    this.root.append(el('div', { class: 'app-shell' }, [mainCol]));
+    this.monitor.refresh();
+    if (!this._raf) this._loop();
+  }
+
+  _roomMenu() {
+    const r = this._roomState();
+    const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    const toggle = (label, sub, get, set) => {
+      const b = el('button', { class: 'rm-toggle' }, [
+        el('div', { class: 'rm-tg-txt' }, [el('b', {}, label), el('span', {}, sub)]),
+        el('span', { class: 'rm-sw' + (get() ? ' on' : '') }, [el('span', { class: 'knob' })]),
+      ]);
+      b.addEventListener('click', () => { set(!get()); this._saveRoom(); b.querySelector('.rm-sw').classList.toggle('on', get()); });
+      return b;
+    };
+    const action = (iconHtml, label, fn) => {
+      const b = el('button', { class: 'rm-act' }, [el('span', { class: 'rm-ic', html: iconHtml }), el('span', {}, label)]);
+      b.addEventListener('click', () => { close(); fn(); });
+      return b;
+    };
+    const menu = el('div', { class: 'room-menu' }, [
+      toggle('Abrir sozinho ao conectar', 'Nesta mesa', () => r.autoOpen, (v) => r.autoOpen = v),
+      toggle('Aprovar quem entra pela primeira vez', 'Membros continuam entrando direto', () => r.approve, (v) => r.approve = v),
+      el('div', { class: 'rm-sep' }),
+      action(iconEdit(), 'Editar código', () => this._editCode()),
+      action(iconRefresh(), 'Gerar código novo', () => { r.code = this._genCode(); this._saveRoom(); this._toast('Código novo: ' + r.code); this._showRoom(); }),
+      el('div', { class: 'rm-sep' }),
+      action(iconLock(), r.lockedAll ? 'Destravar todos' : 'Travar todos', () => { r.lockedAll = !r.lockedAll; this._saveRoom(); this._toast(r.lockedAll ? 'Todos os fones travados' : 'Fones destravados'); this._showRoom(); }),
+      action(iconPause(), r.paused ? 'Retomar' : 'Pausar', () => { r.paused = !r.paused; this._saveRoom(); this._showRoom(); }),
+    ]);
+    const ov = el('div', { class: 'room-menu-ov', onclick: (e) => { if (e.target === ov) close(); } }, [menu]);
+    document.body.append(ov);
+  }
+
+  _editCode() {
+    const r = this._roomState();
+    const inp = el('input', { class: 'field', type: 'text', value: r.code, maxlength: '12' });
+    const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    const save = el('button', { class: 'btn primary', onclick: () => { const v = inp.value.trim().toUpperCase(); if (v) { r.code = v; this._saveRoom(); } close(); this._showRoom(); } }, 'Salvar');
+    const sheet = el('div', { class: 'cv-sheet' }, [
+      el('div', { class: 'cv-head' }, [el('b', {}, 'Editar código'), el('button', { class: 'cv-x', onclick: close }, '✕')]),
+      el('div', { class: 'cv-sub' }, 'Use um código fácil de lembrar para os músicos entrarem.'),
+      el('div', { style: { padding: '0 16px 16px' } }, [inp, save]),
+    ]);
+    const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
+    document.body.append(ov);
   }
 
   // ---- controles reutilizáveis da Config ----
@@ -365,6 +639,7 @@ class App {
       this._snapshotted = true; setTimeout(() => this.source.snapshot(), 50);
     }
     if (this.view === 'config') this._setView('config'); // atualiza infos
+    if (this._inRoom) this._showRoom(); // reflete aberto/fechado na sala
   }
 
   _loop() {

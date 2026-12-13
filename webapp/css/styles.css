@@ -76,6 +76,112 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .bus-card .bc-num{font-size:34px;font-weight:800;color:#28b4e6;line-height:1}
 .bus-card .bc-lbl{font-size:12px;color:var(--muted);max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* ---- topo da tela de início/sala (logo + selo) ---- */
+.cx-top{display:flex;align-items:center;gap:10px}
+.cx-top .sp,.topbar .sp{flex:1}
+.cx-badge{font-size:12px;font-weight:700;color:var(--cyan);background:rgba(40,180,230,.12);
+  border:1px solid rgba(40,180,230,.32);padding:5px 12px;border-radius:999px}
+.ic-badge svg{display:block}
+.ic-badge.mon{color:#a78bfa;background:rgba(150,110,240,.14)}
+.ic-badge.demo{color:var(--green);background:rgba(53,201,74,.14)}
+.list-card .ic-badge{color:var(--cyan)}
+
+/* ---- cartão "procurar mesa" ---- */
+.scan-card{padding:16px}
+.scan-top{display:flex;gap:13px;align-items:flex-start;margin-bottom:12px}
+.scan-top .ic-badge{color:var(--cyan);flex:none}
+.scan-txt b{display:block;font-size:19px;font-weight:800;color:#fff;margin-bottom:4px}
+.scan-txt span{color:var(--muted);font-size:14px;line-height:1.45}
+.scan-btn{display:flex;align-items:center;justify-content:center;gap:8px}
+.scan-btn .scan-spin{display:inline-flex}
+.scan-btn.scanning{opacity:.75}
+.scan-btn.scanning .scan-spin{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.scan-div{height:1px;background:var(--line);margin:14px -16px}
+.scan-ip{display:flex;align-items:center;gap:11px;width:100%;color:var(--txt);font-size:15px;padding:2px 0;text-align:left}
+.scan-ip .ip-ic{color:var(--muted);display:inline-flex;flex:none}
+.scan-ip .ip-lbl{flex:1}
+.scan-ip .chev{color:var(--muted);font-size:20px}
+
+/* ====================== Monitor Pessoal (sala) ====================== */
+.screen.room{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;gap:14px;
+  padding:calc(30px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right))
+          calc(28px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
+.room-head{margin-top:2px}
+.room-title-row{display:flex;align-items:center;gap:12px}
+.room-title{flex:1;margin:0;font-size:30px;font-weight:800;color:#fff}
+.room-gear{flex:none;width:48px;height:48px;border-radius:12px;background:var(--panel);
+  border:1px solid var(--line2);color:var(--txt);display:flex;align-items:center;justify-content:center}
+.room-gear:active{background:var(--panel2)}
+.room-status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:15px;margin-top:8px}
+.room-status .rs-dot{width:9px;height:9px;border-radius:50%;background:var(--muted2)}
+.room-status .rs-dot.ok{background:var(--green)}
+.room-tabs{display:flex;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px}
+.room-tab{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:13px;border-radius:10px;
+  color:var(--muted);font-size:16px;font-weight:700;border:1px solid transparent}
+.room-tab.active{background:var(--panel2);color:var(--cyan);border-color:var(--cyan)}
+.room-tab .rt-count{color:var(--muted);font-weight:600;font-size:14px}
+.room-tab.active .rt-count{color:var(--cyan)}
+.code-card{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 18px}
+.code-card .code-lbl{color:var(--muted);font-size:15px}
+.code-card .code-val{font-size:21px;font-weight:800;letter-spacing:1.5px;color:#fff}
+.code-card .sp{flex:1}
+.code-copy{flex:none;width:40px;height:40px;border-radius:10px;color:var(--muted);display:flex;align-items:center;justify-content:center}
+.code-copy:active{background:var(--panel2)}
+.state-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:4px}
+.state-card b{font-size:17px;color:#fff}
+.state-card span{color:var(--muted);font-size:14px;line-height:1.45}
+.state-card.open{border-color:rgba(53,201,74,.35);background:rgba(53,201,74,.06)}
+.state-card.open b{color:#7fe496}
+.state-card.paused{border-color:rgba(216,178,60,.4);background:rgba(216,178,60,.06)}
+.state-card.paused b{color:var(--gold)}
+.state-acts{display:flex;gap:10px;margin-top:10px}
+.state-acts .btn{margin-top:0}
+.room-info{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:14px;line-height:1.5;padding:0 2px}
+.room-info .ri-ic{color:var(--gold);flex:none;margin-top:1px}
+.fone-list{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.fone-row{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:14px 16px;
+  border-bottom:1px solid var(--line);color:var(--txt)}
+.fone-row:last-child{border-bottom:none}
+.fone-row:active{background:var(--panel2)}
+.fone-av{flex:none;width:46px;height:46px;border-radius:50%;border:1.5px dashed var(--line2);
+  display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.fone-txt{flex:1;min-width:0}
+.fone-line{display:flex;align-items:center;gap:10px}
+.aux-badge{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border-radius:7px;
+  padding:3px 9px;font-size:13px;font-weight:700;color:var(--txt);flex:none}
+.aux-badge .ab-dot{width:7px;height:7px;border-radius:50%;background:var(--gold)}
+.fone-name{font-size:17px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fone-status{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+.fone-row.locked .fone-status{color:var(--gold)}
+.fone-row .chev{flex:none;color:var(--muted);font-size:22px}
+.fone-row .fone-lock{flex:none;color:var(--gold);display:flex}
+.room-empty{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:30px 22px;
+  display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px}
+.room-empty .ic-badge{color:var(--muted);margin-bottom:4px}
+.room-empty b{font-size:17px;color:#fff}
+.room-empty span{color:var(--muted);font-size:14px;line-height:1.45}
+.fonemix-title{flex:1;text-align:center;font-size:16px;font-weight:700;color:#fff}
+
+/* menu de ajustes da sala (popover) */
+.room-menu-ov{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.3)}
+.room-menu{position:absolute;top:calc(92px + env(safe-area-inset-top));right:16px;
+  width:min(430px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--line2);
+  border-radius:16px;padding:8px;box-shadow:0 22px 54px rgba(0,0,0,.6)}
+.rm-toggle{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px;border-radius:10px}
+.rm-toggle:active{background:var(--panel2)}
+.rm-tg-txt{flex:1;min-width:0}
+.rm-tg-txt b{display:block;font-size:16px;color:#fff;font-weight:600}
+.rm-tg-txt span{color:var(--muted);font-size:13px}
+.rm-sw{flex:none;width:46px;height:28px;border-radius:999px;background:var(--line2);position:relative;transition:background .15s}
+.rm-sw .knob{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}
+.rm-sw.on{background:var(--cyan)}
+.rm-sw.on .knob{left:21px}
+.rm-sep{height:1px;background:var(--line);margin:6px 8px}
+.rm-act{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:13px 12px;border-radius:10px;color:var(--txt);font-size:16px}
+.rm-act:active{background:var(--panel2)}
+.rm-act .rm-ic{flex:none;color:var(--muted);display:flex}
+
 /* ====================== Casca do app ====================== */
 .app-shell{display:flex;flex-direction:column;flex:1;min-height:0;height:100%}
 .main-col{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
