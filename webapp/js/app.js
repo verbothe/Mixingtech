@@ -8,7 +8,7 @@ import { Scenes } from './scenes.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v24 · 2026-12-13';
+export const APP_VERSION = 'v25 · 2026-12-13';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura

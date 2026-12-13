@@ -403,7 +403,12 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .in-meter{height:150px;display:flex;justify-content:center}
 .in-meter canvas{height:150px!important;width:16px!important;border-radius:3px}
 @media (min-width:900px){
-  .dbody{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
+  /* minmax(0,1fr): o mínimo da coluna é 0, não o conteúdo. Sem isso, a largura
+     em px do canvas do EQ "empurrava" a coluna esquerda, que crescia a cada
+     redimensionamento (laço) e ia espremendo a coluna direita até sumir —
+     era o "layout encolhendo". */
+  .dbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-content:start}
+  .dbody .section{min-width:0}
   .dbody .section.span2{grid-column:1 / -1}
   .detail-tabs{padding:0 12px}
 }
