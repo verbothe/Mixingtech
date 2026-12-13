@@ -919,32 +919,33 @@ export class ChannelDetail {
     const dbAtX = (px) => clamp(DB0 + (px / W) * (0 - DB0), DB0, 0);
     const dbAtY = (py) => clamp(DB0 + (1 - py / H) * (0 - DB0), DB0, 0);
     const thrDb = compThrDb(this.state.get(this._a('/dyn/thr'), 0.5)); // -60..0
-    const ri = Math.round(this.state.get(this._a('/dyn/ratio'), 3));
-    const ratio = RATIOS[Math.max(0, Math.min(RATIOS.length - 1, ri))];
-    const out0 = thrDb - thrDb / ratio; // saída quando a entrada é 0 dB
-    const outAt = (db) => (db <= thrDb ? db : thrDb + (db - thrDb) / ratio);
-    return { DB0, x, y, dbAtX, dbAtY, thrDb, ratio, out0, outAt };
+    const N = RATIOS.length - 1;
+    const ri = Math.max(0, Math.min(N, Math.round(this.state.get(this._a('/dyn/ratio'), 3))));
+    const ratio = RATIOS[ri];
+    const yTop = y(0), yThr = y(thrDb);
+    // posição vertical do R = fração UNIFORME do índice do ratio entre o topo
+    // (ratio mínimo) e a altura do limiar (ratio máximo). Assim o arraste dá
+    // controle suave e previsível, sem "estourar" pra 100:1 perto do limiar.
+    const yR = yTop + (ri / N) * (yThr - yTop);
+    const outR = dbAtY(yR);
+    const outAt = (db) => (db <= thrDb ? db : thrDb + (db - thrDb) * ((outR - thrDb) / (0 - thrDb || 1)));
+    return { DB0, x, y, dbAtX, dbAtY, thrDb, ratio, ri, N, yTop, yThr, yR, outR, outAt };
   }
   _compHandles(W, H) {
     const g = this._compGeo(W, H);
     const cx = (v) => Math.max(11, Math.min(W - 11, v)), cy = (v) => Math.max(11, Math.min(H - 11, v));
     return [
       { id: 't', x: cx(g.x(g.thrDb)), y: cy(g.y(g.thrDb)) },
-      { id: 'r', x: cx(g.x(0)), y: cy(g.y(g.out0)) },
+      { id: 'r', x: cx(g.x(0)), y: cy(g.yR) },
     ];
   }
   _compDrag(id, x, y, W, H) {
     const g = this._compGeo(W, H);
     if (id === 't') {
       this.source.send(this._a('/dyn/thr'), [{ f: clamp(linSet(-60, 0, g.dbAtX(x))) }]);
-    } else if (id === 'r' && g.thrDb < -0.5) {
-      const out0 = clamp(g.dbAtY(y), g.thrDb, 0);
-      let ratio = g.thrDb / (g.thrDb - out0); // out0 = thr - thr/ratio
-      if (!isFinite(ratio) || ratio < 1) ratio = ratio < 1 ? 1 : 100;
-      ratio = Math.min(100, Math.max(1, ratio));
-      let bi = 0, bd = Infinity;
-      for (let i = 0; i < RATIOS.length; i++) { const d = Math.abs(RATIOS[i] - ratio); if (d < bd) { bd = d; bi = i; } }
-      this.source.send(this._a('/dyn/ratio'), [{ i: bi }]);
+    } else if (id === 'r') {
+      const f = clamp((y - g.yTop) / ((g.yThr - g.yTop) || 1)); // 0 (topo) .. 1 (limiar)
+      this.source.send(this._a('/dyn/ratio'), [{ i: Math.round(f * g.N) }]);
     }
     if (this.cThrs) this.cThrs.refresh(this.state.get(this._a('/dyn/thr'), 0.5));
     if (this.cRatio) this.cRatio.refresh(this.state.get(this._a('/dyn/ratio'), 3) / (RATIOS.length - 1));

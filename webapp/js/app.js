@@ -8,7 +8,7 @@ import { Scenes } from './scenes.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v21 · 2026-12-13';
+export const APP_VERSION = 'v22 · 2026-12-13';
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
