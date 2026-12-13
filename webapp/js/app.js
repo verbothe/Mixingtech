@@ -8,7 +8,7 @@ import { Scenes } from './scenes.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v20 · 2026-12-12';
+export const APP_VERSION = 'v21 · 2026-12-13';
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
@@ -197,15 +197,19 @@ class App {
   _isWide() { return window.matchMedia('(min-width:900px)').matches; }
 
   _openDetail(c) {
+    // evita reabertura imediata pelo toque que acabou de fechar o canal (iOS)
+    if (this._closedAt && Date.now() - this._closedAt < 600) return;
     this.detailOpen = true;
     const d = this.detail.el;
     if (d.parentNode) d.parentNode.removeChild(d);
     document.body.append(d); // tela cheia (2 colunas em paisagem, via CSS)
+    if (c === 'lr') { this.detail.openMaster(); return; }
     if (this.mixer.setSelected) this.mixer.setSelected(c);
     this.detail.open(c);
   }
   _closeDetail() {
     this.detailOpen = false;
+    this._closedAt = Date.now();
     const d = this.detail.el;
     if (d.parentNode) d.parentNode.removeChild(d);
     if (this.mixer && this.mixer.setSelected) this.mixer.setSelected(null);

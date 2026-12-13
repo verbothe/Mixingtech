@@ -59,6 +59,25 @@ export class MixerState {
     };
   }
 
+  /** Objeto de EQ genérico (canal ou master) para desenhar a curva.
+   *  prefix ex.: '/ch/01' ou '/lr'; nBands 4 ou 6; hasHp = tem low-cut do pré-amp. */
+  eqOf(prefix, nBands, hasHp) {
+    const g = (suffix, def) => this.get(`${prefix}${suffix}`, def);
+    const bands = [];
+    for (let b = 1; b <= nBands; b++) {
+      bands.push({
+        f: g(`/eq/${b}/f`, 0.5), g: g(`/eq/${b}/g`, 0.5),
+        q: g(`/eq/${b}/q`, 0.5), type: g(`/eq/${b}/type`, 2),
+      });
+    }
+    return {
+      eqOn: !!g('/eq/on', 1),
+      hpOn: hasHp ? !!g('/preamp/hpon', 0) : false,
+      hpf: hasHp ? g('/preamp/hpf', 0) : 0,
+      bands,
+    };
+  }
+
   bus(b) {
     const bus = `/bus/${pad2(b)}`;
     return {

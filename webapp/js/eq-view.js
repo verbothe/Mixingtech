@@ -11,6 +11,8 @@ export class EqView {
   constructor({ state, source }) {
     this.state = state; this.source = source;
     this.ch = 1;
+    // alvo do EQ: canal (4 bandas, com low-cut) por padrão
+    this.prefix = '/ch/01'; this.nBands = 4; this.hasHp = true;
     this.rta = null;
     this.canvas = el('canvas', { class: 'eq-canvas' });
     this.ctx = this.canvas.getContext('2d');
@@ -23,7 +25,16 @@ export class EqView {
     requestAnimationFrame(() => this._resize());
   }
 
-  setChannel(c) { this.ch = c; this.draw(); }
+  setChannel(c) {
+    this.ch = c;
+    this.prefix = `/ch/${String(c).padStart(2, '0')}`; this.nBands = 4; this.hasHp = true;
+    this.draw();
+  }
+  /** Aponta o EQ para outro alvo (ex.: master /lr com 6 bandas, sem low-cut). */
+  setTarget({ prefix, nBands, hasHp }) {
+    this.prefix = prefix; this.nBands = nBands; this.hasHp = !!hasHp;
+    this.draw();
+  }
   setRta(rta) { this.rta = rta; }
 
   markFeedback(hz) { this.feedbackHz = hz; this._fbUntil = Date.now() + 6000; this.draw(); }
@@ -60,7 +71,7 @@ export class EqView {
 
   _bind() {
     const handleAt = (x, y) => {
-      const ch = this.state.channel(this.ch);
+      const ch = this._chObj();
       for (let b = 0; b < ch.bands.length; b++) {
         const hx = this._x(eqFreqHz(ch.bands[b].f));
         const hy = this._y(eqGainDb(ch.bands[b].g));
@@ -85,8 +96,8 @@ export class EqView {
       const b = this._drag;
       const f = clamp(hzToEqFreq(this._freqAtX(x)));
       const g = clamp(dbToEqGain(this._dbAtY(y)));
-      this.source.send(`/ch/${String(this.ch).padStart(2, '0')}/eq/${b}/f`, [{ f }]);
-      this.source.send(`/ch/${String(this.ch).padStart(2, '0')}/eq/${b}/g`, [{ f: g }]);
+      this.source.send(`${this.prefix}/eq/${b}/f`, [{ f }]);
+      this.source.send(`${this.prefix}/eq/${b}/g`, [{ f: g }]);
     };
     const onUp = () => { this._drag = null; };
     this.canvas.addEventListener('mousedown', onDown);
@@ -154,8 +165,8 @@ export class EqView {
     }
     ctx.stroke();
 
-    // pontos das bandas
-    const colors = ['#ef4444', '#22c55e', '#eab308', '#38bdf8'];
+    // pontos das bandas (até 6 cores, para o master)
+    const colors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#38bdf8', '#a78bfa'];
     for (let b = 0; b < ch.bands.length; b++) {
       const x = this._x(eqFreqHz(ch.bands[b].f));
       const y = this._y(eqGainDb(ch.bands[b].g));
@@ -177,8 +188,7 @@ export class EqView {
   }
 
   _chObj() {
-    const c = this.state.channel(this.ch);
-    return { eqOn: c.eqOn, hpOn: c.hpOn, hpf: c.hpf, bands: c.bands };
+    return this.state.eqOf(this.prefix, this.nBands, this.hasHp);
   }
 
   _rgba(hex, a) {

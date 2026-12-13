@@ -115,6 +115,27 @@ export function defaultState() {
   set('/lr/mix/fader', 'f', 0.75);
   set('/lr/mix/on', 'i', 1);
   set('/lr/config/name', 's', 'Main LR');
+  set('/lr/mix/mono', 'i', 0);
+  // EQ do master: 6 bandas (igual ao main LR do X-Air)
+  set('/lr/eq/on', 'i', 1);
+  for (let b = 1; b <= 6; b++) {
+    set(`/lr/eq/${b}/type`, 'i', 2);
+    set(`/lr/eq/${b}/f`, 'f', [0.08, 0.26, 0.44, 0.62, 0.80, 0.95][b - 1]);
+    set(`/lr/eq/${b}/g`, 'f', 0.5);
+    set(`/lr/eq/${b}/q`, 'f', 0.5);
+  }
+  // Compressor do master
+  set('/lr/dyn/on', 'i', 0);
+  set('/lr/dyn/det', 'i', 0);
+  set('/lr/dyn/env', 'i', 0);
+  set('/lr/dyn/auto', 'i', 0);
+  set('/lr/dyn/thr', 'f', 0.6);
+  set('/lr/dyn/ratio', 'i', 3);
+  set('/lr/dyn/knee', 'f', 0.4);
+  set('/lr/dyn/mgain', 'f', 0.0);
+  set('/lr/dyn/attack', 'f', 0.2);
+  set('/lr/dyn/release', 'f', 0.4);
+  set('/lr/dyn/mix', 'f', 1.0);
 
   // Mute Groups (4 masters): /config/mute/N — 1 = grupo ativo (silenciando)
   for (let g = 1; g <= 4; g++) set(`/config/mute/${g}`, 'i', 0);
