@@ -162,6 +162,16 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .room-empty b{font-size:17px;color:#fff}
 .room-empty span{color:var(--muted);font-size:14px;line-height:1.45}
 .fonemix-title{flex:1;text-align:center;font-size:16px;font-weight:700;color:#fff}
+/* aviso de travado/pausado no fone do músico */
+.fone-banner{background:var(--gold,#caa44a);color:#1a1405;font-weight:700;text-align:center;padding:8px 12px;font-size:14px}
+/* ações por músico na aba Membros */
+.mb-acts{display:flex;gap:8px;align-items:center}
+.chip.ghost{background:transparent;border:1px solid var(--line,#2a2f39);color:var(--muted,#9aa3b2)}
+/* escolher fone (músico): fone já ocupado */
+.bus-card.taken{opacity:.5;pointer-events:none}
+.bc-sub{font-size:11px;color:var(--muted,#9aa3b2);margin-top:2px}
+/* campo do código (músico digita) */
+.code-input{letter-spacing:2px;text-transform:uppercase;font-weight:700}
 
 /* menu de ajustes da sala (popover) */
 .room-menu-ov{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.3)}

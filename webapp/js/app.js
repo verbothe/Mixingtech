@@ -8,7 +8,7 @@ import { Scenes } from './scenes.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v26 · 2026-12-13';
+export const APP_VERSION = 'v27 · 2026-12-13';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -44,8 +44,8 @@ const iconLock = () => '<svg viewBox="0 0 24 24" width="18" height="18" fill="no
 const iconPause = () => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg>';
 const iconShare = () => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="M8.1 11 15.9 7M8.1 13l7.8 4"/></svg>';
 const iconSliders = () => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.3" fill="var(--panel)"/><circle cx="15" cy="16" r="2.3" fill="var(--panel)"/></svg>';
-// quantos fones a sala mostra (como no AX Control de referência: 8)
-const FONES = 8;
+// nº de fones padrão (a mesa manda o número real: XR18=6, XR16/XR12=4)
+const FONES = 6;
 
 class App {
   constructor(root) {
@@ -85,9 +85,16 @@ class App {
       ipRow,
     ]);
 
-    const roomCard = el('button', { class: 'list-card', onclick: () => this._showRoom() }, [
+    // MÚSICO: entra com o código que o operador mostra no aparelho dele
+    const joinCard = el('button', { class: 'list-card', onclick: () => this._showJoin() }, [
       el('div', { class: 'ic-badge mon', html: iconHeadphone() }),
-      el('div', { class: 'lc-txt' }, [el('b', {}, 'Monitor Pessoal'), el('span', {}, 'Cada músico no controle do próprio fone')]),
+      el('div', { class: 'lc-txt' }, [el('b', {}, 'Entrar com código'), el('span', {}, 'Você é músico? Digite o código do seu operador e caia no seu fone.')]),
+      el('div', { class: 'chev' }, '›'),
+    ]);
+    // OPERADOR: cria/mostra a sala e o código para a galera entrar
+    const roomCard = el('button', { class: 'list-card', onclick: () => this._openRoom() }, [
+      el('div', { class: 'ic-badge mon', html: iconSliders() }),
+      el('div', { class: 'lc-txt' }, [el('b', {}, 'Monitor Pessoal (operador)'), el('span', {}, 'Mostre o código, veja quem entrou e controle os fones.')]),
       el('div', { class: 'chev' }, '›'),
     ]);
     const demoCard = el('button', { class: 'list-card', onclick: () => this._start('offline', null) }, [
@@ -101,6 +108,7 @@ class App {
       el('div', { class: 'hello' }, 'Bem-vindo'),
       el('div', { class: 'hello-sub' }, 'Nenhuma mesa na rede agora.'),
       scanCard,
+      joinCard,
       roomCard,
       demoCard,
       this._installHint(),
@@ -113,9 +121,7 @@ class App {
       "nenhuma mesa". Assim o botão "Procurar de novo" não leva pra lugar nenhum
       quando não há mesa. */
   _scan(btn) {
-    const saved = this._loadConn();
-    const host = saved.host || location.hostname || 'localhost';
-    const port = saved.port || 8080;
+    const { host, port } = this._bridgeHostPort();
     btn.classList.add('scanning');
     let done = false, ws;
     const finish = (ok) => {
@@ -167,6 +173,7 @@ class App {
     this.source.on('status', (st) => this._onStatus(st));
     this.source.on('meters', ({ values }) => { const v = this._activeView(); if (v && v.setMeters) v.setMeters(values); });
     this.source.on('rta', (rta) => { if (this.detail) this.detail.setRta(rta); });
+    this.source.on('room', (m) => this._onRoom(m));
 
     this.mixer = new MixerView({ state: this.state, source: this.source, onOpenDetail: (c) => this._openDetail(c), onConfig: () => this._setView('config'), onMonitor: () => this._setView('monitor'), onScenes: () => this._setView('scenes') });
     this.monitor = new MonitorView({ state: this.state, source: this.source });
@@ -302,28 +309,34 @@ class App {
     if (this.mixer && this.mixer.setSelected) this.mixer.setSelected(null);
   }
 
-  /* ================= Monitor Pessoal (sala do host) ================= */
-  _roomState() {
-    if (this._room) return this._room;
-    let s = {};
-    try { s = JSON.parse(localStorage.getItem('xair.room') || '{}'); } catch (_) {}
-    this._room = {
-      code: s.code || this._genCode(),
-      autoOpen: s.autoOpen !== false, // padrão ligado
-      approve: !!s.approve,           // padrão desligado
-      paused: !!s.paused,
-      lockedAll: !!s.lockedAll,
-      names: s.names || {},
-    };
-    this._saveRoom();
-    return this._room;
+  /* ================= Sala (Monitor Pessoal) =================
+   * A sala VIVE na Ponte. Aqui a gente só desenha o que ela manda (this._rs)
+   * e envia ações (room.*). Nada de estado "de mentira" guardado no navegador:
+   * assim o código é o mesmo entre o celular do operador e o do músico. */
+  _roomSend(obj) { if (this.source && this.source.sendRoom) this.source.sendRoom(obj); }
+  _roomBuses() { return (this._rs && this._rs.buses) || FONES; }
+
+  /** Chegou algo da sala (vindo da Ponte, ao vivo, ou da sala-demo local). */
+  _onRoom(m) {
+    if (m.t === 'room.state') {
+      this._rs = m.room;
+      if (this._inRoom) this._showRoom();
+      else if (this._joinView) this._showJoin();
+      else if (this._takeView) this._showTakeFone();
+      else if (this._myFone != null) this._syncFoneLock();
+    } else if (m.t === 'room.joined') {
+      this._joinView = false; this._myId = m.member.id;
+      if (m.member.fone != null) { this._myFone = m.member.fone; this._showFoneMix(m.member.fone, true); }
+      else this._showTakeFone();
+    } else if (m.t === 'room.denied') {
+      this._toast(m.reason === 'paused' ? 'A sala está pausada. Fale com o operador.' : 'Código não confere. Confira com o operador.');
+      if (this._joinView) this._showJoin();
+    } else if (m.t === 'room.take.result') {
+      if (!m.ok) this._toast(m.reason === 'taken' ? 'Esse fone já foi pego.' : 'Não consegui pegar esse fone.');
+      else { this._myFone = m.fone; this._showFoneMix(m.fone, true); }
+    }
   }
-  _saveRoom() { try { localStorage.setItem('xair.room', JSON.stringify(this._room)); } catch (_) {} }
-  _genCode() {
-    const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let s = ''; for (let i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)];
-    return 'IEM-' + s;
-  }
+
   _copy(t) {
     const ok = () => this._toast('Código copiado');
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -335,66 +348,105 @@ class App {
     catch (_) { this._toast('Copie: ' + t); }
   }
 
-  _showRoom() {
-    this._inRoom = true;
-    this.view = null; // não é mixer/monitor
-    const r = this._roomState();
-    const tab = this._roomTab || (this._roomTab = 'fones');
-    const connected = !!(this.source && this._status && (this._status.connected || this._status.offline));
-    const demo = !!(this.source && this._status && this._status.offline && !this._status.connected);
+  /** Procura a Ponte; chama cb(true) se respondeu, cb(false) se não. */
+  _probe(host, port, cb) {
+    let done = false, ws;
+    const finish = (ok) => { if (done) return; done = true; try { ws && ws.close(); } catch (_) {} cb(ok); };
+    try { ws = new WebSocket(`ws://${host}:${port}`); ws.onopen = () => finish(true); ws.onerror = () => finish(false); setTimeout(() => finish(false), 3000); }
+    catch (_) { finish(false); }
+  }
 
-    // engrenagem (abre o menu de ajustes da sala)
+  /** Onde está a Ponte: como o app é servido PELA Ponte, a origem é a melhor
+      pista (location). Só caímos no salvo/8080 quando não há porta na URL. */
+  _bridgeHostPort() {
+    const saved = this._loadConn();
+    const host = (location.hostname && location.hostname !== '') ? location.hostname : (saved.host || 'localhost');
+    const port = (location.port ? parseInt(location.port, 10) : 0) || saved.port || 8080;
+    return { host, port };
+  }
+
+  /** Operador abre a sala: garante conexão (mesa ou demonstração) e pede o estado. */
+  _openRoom() {
+    this._joinView = false; this._takeView = false;
+    if (this.source) { this._enterRoom(); return; }
+    const { host, port } = this._bridgeHostPort();
+    this._inRoom = true; this._rs = null; this._showRoom(); // mostra "conectando…"
+    this._probe(host, port, (ok) => {
+      if (ok) { this._saveConn({ host, port }); this._ensureSource('live', `ws://${host}:${port}`); }
+      else { this._ensureSource('offline', null); }
+      this._enterRoom();
+    });
+  }
+  _enterRoom() {
+    this._inRoom = true;
+    this._roomSend({ t: 'room.hello', role: 'operator' });
+    this._showRoom();
+    if (this.mode === 'offline') { try { this.source.snapshot && this.source.snapshot(); } catch (_) {} }
+  }
+
+  _showRoom() {
+    this._inRoom = true; this._joinView = false; this._takeView = false;
+    this.view = null; // não é mixer/monitor
+    const r = this._rs; // estado vindo da Ponte (null enquanto conecta)
+    const tab = this._roomTab || (this._roomTab = 'fones');
+    const demo = this.mode === 'offline';
+
+    // ainda conectando / pedindo o estado da sala
+    if (!r) {
+      const screen = el('div', { class: 'screen room' }, [
+        el('div', { class: 'cx-top' }, [axLogo(), el('span', { class: 'sp' }), el('div', { class: 'cx-badge' }, 'Local')]),
+        el('div', { class: 'room-head' }, [el('div', { class: 'room-title-row' }, [el('h1', { class: 'room-title' }, 'Monitor Pessoal')])]),
+        el('div', { class: 'state-card closed' }, [el('b', {}, 'Procurando a mesa…'), el('span', {}, 'Conectando à Ponte na rede. Um instante.')]),
+        el('button', { class: 'linkbtn', onclick: () => { this._teardownRoom(); this._showConnect(); } }, '‹ Voltar'),
+      ]);
+      this.root.innerHTML = ''; this.root.append(screen);
+      return;
+    }
+
+    const occupied = r.fones.filter((f) => f.member).length;
+
     const gear = el('button', { class: 'room-gear', 'aria-label': 'Ajustes', html: iconSliders() });
     gear.addEventListener('click', () => this._roomMenu());
-
     const header = el('div', { class: 'room-head' }, [
       el('div', { class: 'room-title-row' }, [el('h1', { class: 'room-title' }, 'Monitor Pessoal'), gear]),
       el('div', { class: 'room-status' }, [
-        el('span', { class: 'rs-dot' + (connected ? ' ok' : '') }),
-        el('span', {}, connected ? (demo ? 'Mesa (demo)' : 'Mesa') : 'Sem conexão'),
+        el('span', { class: 'rs-dot ok' }),
+        el('span', {}, demo ? 'Mesa (demonstração)' : 'Conectado à mesa'),
       ]),
     ]);
 
-    // abas Fones / Membros
+    // abas Fones / Membros (com contagem real)
     const tabBtn = (key, label, count) => {
       const b = el('button', { class: 'room-tab' + (tab === key ? ' active' : '') }, [el('span', {}, label), el('span', { class: 'rt-count' }, String(count))]);
       b.addEventListener('click', () => { this._roomTab = key; this._showRoom(); });
       return b;
     };
-    const tabs = el('div', { class: 'room-tabs' }, [tabBtn('fones', 'Fones', `0/${FONES}`), tabBtn('membros', 'Membros', '0')]);
+    const tabs = el('div', { class: 'room-tabs' }, [
+      tabBtn('fones', 'Fones', `${occupied}/${r.buses}`),
+      tabBtn('membros', 'Membros', r.members.length),
+    ]);
 
-    // código
+    // código — é ISTO que o músico digita no aparelho dele
     const copyBtn = el('button', { class: 'code-copy', 'aria-label': 'Copiar', html: iconCopy() });
     copyBtn.addEventListener('click', () => this._copy(r.code));
     const codeCard = el('div', { class: 'code-card' }, [
       el('span', { class: 'code-lbl' }, 'Código'), el('span', { class: 'code-val' }, r.code), el('span', { class: 'sp' }), copyBtn,
     ]);
 
-    // estado (fechado / aberto / pausado)
-    let stateCard;
-    if (!connected) {
-      const openDemo = el('button', { class: 'btn', onclick: () => this._roomOpenDemo() }, '▶ Abrir demonstração');
-      const conn = el('button', { class: 'btn', onclick: () => this._showConnectIp() }, 'Conectar à mesa');
-      stateCard = el('div', { class: 'state-card closed' }, [
-        el('b', {}, 'Monitor Pessoal fechado'),
-        el('span', {}, 'Conecte na mesa para abrir o Monitor Pessoal.'),
-        el('div', { class: 'state-acts' }, [openDemo, conn]),
-      ]);
-    } else {
-      stateCard = el('div', { class: 'state-card open' + (r.paused ? ' paused' : '') }, [
-        el('b', {}, r.paused ? 'Monitor Pessoal pausado' : 'Monitor Pessoal aberto'),
-        el('span', {}, r.paused ? 'Os fones estão em pausa. Retome quando quiser.'
-          : (demo ? 'Demonstração — monte os fones livremente.' : 'Os músicos já podem entrar pelo app com o código.')),
-      ]);
-    }
+    const stateCard = el('div', { class: 'state-card open' + (r.paused ? ' paused' : '') }, [
+      el('b', {}, r.paused ? 'Sala pausada' : (demo ? 'Demonstração' : 'Sala aberta')),
+      el('span', {}, r.paused ? 'Ninguém novo entra enquanto estiver pausado.'
+        : (demo ? 'Teste no próprio aparelho — os músicos de exemplo já estão nos fones.'
+          : 'Os músicos entram no app deles em “Entrar com código” e digitam o código acima.')),
+    ]);
 
     const info = el('div', { class: 'room-info' }, [
       el('span', { class: 'ri-ic', html: iconShare() }),
-      el('span', {}, 'Nesta mesa os músicos entram pelo seu app. Deixe ele aberto e conectado à mesa enquanto eles tocam.'),
+      el('span', {}, 'Deixe este aparelho aberto e conectado à mesa enquanto a galera toca. Cada um controla só o próprio fone.'),
     ]);
 
-    const body = tab === 'membros' ? this._roomMembros(r) : this._roomFones(connected, r);
-    const back = el('button', { class: 'linkbtn', onclick: () => this._showConnect() }, '‹ Voltar');
+    const body = tab === 'membros' ? this._roomMembros(r) : this._roomFones(r);
+    const back = el('button', { class: 'linkbtn', onclick: () => { this._teardownRoom(); this._showConnect(); } }, '‹ Voltar');
 
     const screen = el('div', { class: 'screen room' }, [
       el('div', { class: 'cx-top' }, [axLogo(), el('span', { class: 'sp' }), el('div', { class: 'cx-badge' }, demo ? 'Demo' : 'Local')]),
@@ -403,69 +455,179 @@ class App {
     this.root.innerHTML = ''; this.root.append(screen);
   }
 
-  _roomFones(connected, r) {
+  /** Lista de fones do operador: nome, quem está nele, travado/livre. */
+  _roomFones(r) {
     const list = el('div', { class: 'fone-list' });
-    for (let n = 1; n <= FONES; n++) {
-      const name = r.names[n] || `Fone ${n}`;
-      const locked = r.lockedAll;
+    for (const f of r.fones) {
+      const n = f.n;
+      const who = f.member ? (f.member.name || 'Músico') : null;
+      const locked = f.locked;
       const row = el('button', { class: 'fone-row' + (locked ? ' locked' : '') }, [
         el('div', { class: 'fone-av', html: iconHeadphone() }),
         el('div', { class: 'fone-txt' }, [
           el('div', { class: 'fone-line' }, [
             el('span', { class: 'aux-badge' }, [el('span', { class: 'ab-dot' }), `AUX ${n}`]),
-            el('span', { class: 'fone-name' }, name),
+            el('span', { class: 'fone-name' }, f.name),
           ]),
-          el('span', { class: 'fone-status' }, locked ? 'Travado' : 'Livre'),
+          el('span', { class: 'fone-status' }, locked ? 'Travado' : (who ? `${who} está aqui` : 'Livre')),
         ]),
         locked ? el('span', { class: 'fone-lock', html: iconLock() }) : el('span', { class: 'chev' }, '›'),
       ]);
       row.addEventListener('click', () => {
-        if (!connected) { this._toast('Abra o Monitor Pessoal para ajustar os fones.'); return; }
-        if (r.lockedAll) { this._toast('Fones travados. Destrave em ⚙ para ajustar.'); return; }
-        this._showFoneMix(n);
+        if (locked) { this._toast('Fone travado. Destrave em ⚙ para ajustar.'); return; }
+        this._showFoneMix(n, false); // operador ajusta o fone de quem for
       });
       list.append(row);
     }
     return list;
   }
 
+  /** Lista de músicos presentes: aprovar / remover. */
   _roomMembros(r) {
-    return el('div', { class: 'room-empty' }, [
-      el('div', { class: 'ic-badge', html: iconShare() }),
-      el('b', {}, 'Ninguém entrou ainda'),
-      el('span', {}, `Compartilhe o código ${r.code} com os músicos. Quem entrar aparece aqui.`),
+    if (!r.members.length) {
+      return el('div', { class: 'room-empty' }, [
+        el('div', { class: 'ic-badge', html: iconShare() }),
+        el('b', {}, 'Ninguém entrou ainda'),
+        el('span', {}, `Passe o código ${r.code} para os músicos. Quem entrar aparece aqui, ao vivo.`),
+      ]);
+    }
+    const list = el('div', { class: 'fone-list' });
+    for (const m of r.members) {
+      const fone = m.fone != null ? `AUX ${m.fone}` : 'sem fone';
+      const acts = el('div', { class: 'mb-acts' });
+      if (!m.approved) {
+        const ap = el('button', { class: 'chip', onclick: () => this._roomSend({ t: 'room.approve', id: m.id }) }, 'Aprovar');
+        acts.append(ap);
+      }
+      const kick = el('button', { class: 'chip ghost', onclick: () => this._roomSend({ t: 'room.kick', id: m.id }) }, 'Remover');
+      acts.append(kick);
+      list.append(el('div', { class: 'fone-row' + (m.approved ? '' : ' locked') }, [
+        el('div', { class: 'fone-av', html: iconHeadphone() }),
+        el('div', { class: 'fone-txt' }, [
+          el('div', { class: 'fone-line' }, [
+            el('span', { class: 'aux-badge' }, [el('span', { class: 'ab-dot' }), fone]),
+            el('span', { class: 'fone-name' }, m.name || 'Músico'),
+          ]),
+          el('span', { class: 'fone-status' }, m.approved ? 'No ar' : 'Aguardando aprovação'),
+        ]),
+        acts,
+      ]));
+    }
+    return list;
+  }
+
+  /* ---------- MÚSICO: entrar com o código ---------- */
+  _showJoin() {
+    this._joinView = true; this._inRoom = false; this._takeView = false;
+    const code = el('input', { class: 'field code-input', type: 'text', placeholder: 'IEM-XXXX', value: this._lastCode || '', maxlength: '12', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false' });
+    const name = el('input', { class: 'field', type: 'text', placeholder: 'Seu nome (ex.: Voz, Guitarra)', value: this._lastName || '', maxlength: '24' });
+    const enter = el('button', { class: 'btn primary' }, 'Entrar');
+    enter.addEventListener('click', () => {
+      const c = code.value.trim().toUpperCase(); const nm = name.value.trim();
+      if (!c) { this._toast('Digite o código que o operador mostrou.'); return; }
+      this._lastCode = c; this._lastName = nm;
+      this._doJoin(c, nm);
+    });
+    const screen = el('div', { class: 'screen connect' }, [
+      el('div', { class: 'cx-top' }, [axLogo(), el('span', { class: 'sp' }), el('div', { class: 'cx-badge' }, 'Músico')]),
+      el('div', { class: 'hello' }, 'Entrar com código'),
+      el('div', { class: 'hello-sub' }, 'Peça o código ao operador (aparece no aparelho dele) e digite aqui.'),
+      el('div', { class: 'card' }, [
+        el('label', {}, ['Código da sala', code]),
+        el('label', {}, ['Seu nome', name]),
+        enter,
+      ]),
+      el('button', { class: 'linkbtn', onclick: () => { this._joinView = false; this._showConnect(); } }, '‹ Voltar'),
+      el('div', { class: 'build-tag' }, APP_VERSION),
     ]);
+    this.root.innerHTML = ''; this.root.append(screen);
   }
 
-  _roomOpenDemo() {
-    this._ensureSource('offline', null);
-    this._showRoom();
-    setTimeout(() => { try { this.source.snapshot && this.source.snapshot(); } catch (_) {} this._showRoom(); }, 80);
+  _doJoin(code, name) {
+    const go = () => this._roomSend({ t: 'room.join', code, name });
+    if (this.source) { go(); return; }
+    this._toast('Procurando a mesa…');
+    const { host, port } = this._bridgeHostPort();
+    this._probe(host, port, (ok) => {
+      if (ok) { this._saveConn({ host, port }); this._ensureSource('live', `ws://${host}:${port}`); }
+      else { this._ensureSource('offline', null); } // sem Ponte: entra na sala-demo deste aparelho
+      go();
+    });
   }
 
-  _showFoneMix(n) {
-    this._inRoom = false;
+  /** Escolher o fone, quando a sala NÃO abre direto (autoOpen desligado). */
+  _showTakeFone() {
+    this._takeView = true; this._inRoom = false; this._joinView = false;
+    const r = this._rs;
+    const grid = el('div', { class: 'bus-grid' });
+    const buses = r ? r.buses : this._roomBuses();
+    for (let n = 1; n <= buses; n++) {
+      const f = r && r.fones[n - 1];
+      const taken = f && f.member && (!this._myId || f.member.id !== this._myId);
+      const b = el('button', { class: 'bus-card' + (taken ? ' taken' : ''), onclick: () => { if (!taken) this._roomSend({ t: 'room.take', fone: n }); } }, [
+        el('div', { class: 'bc-num' }, String(n)),
+        el('div', { class: 'bc-lbl' }, (f && f.name) || `AUX ${n}`),
+        taken ? el('div', { class: 'bc-sub' }, f.member.name || 'ocupado') : null,
+      ].filter(Boolean));
+      grid.append(b);
+    }
+    const screen = el('div', { class: 'screen connect' }, [
+      el('div', { class: 'cx-top' }, [axLogo(), el('span', { class: 'sp' }), el('div', { class: 'cx-badge' }, 'Músico')]),
+      el('div', { class: 'hello' }, 'Qual é o seu fone?'),
+      el('div', { class: 'hello-sub' }, 'Toque no fone que é o seu.'),
+      grid,
+      el('button', { class: 'linkbtn', onclick: () => { this._leaveRoom(); } }, '‹ Sair'),
+      el('div', { class: 'build-tag' }, APP_VERSION),
+    ]);
+    this.root.innerHTML = ''; this.root.append(screen);
+  }
+
+  /** O músico controla o próprio fone; o operador abre o fone de um músico. */
+  _showFoneMix(n, asMusician) {
+    this._inRoom = false; this._joinView = false; this._takeView = false;
+    this._myFoneAsMusician = !!asMusician;
     this.monitor.lockBus(n);
     this.view = 'monitor';
-    const back = el('button', { class: 'topnav-item', title: 'Voltar aos fones', onclick: () => this._showRoom() }, '‹');
+    const back = el('button', { class: 'topnav-item', title: 'Voltar', onclick: () => { if (asMusician) this._leaveRoom(); else this._showRoom(); } }, '‹');
     const title = el('div', { class: 'fonemix-title' }, `Fone ${n} · AUX ${n}`);
     const topbar = el('div', { class: 'topbar' }, [back, title, el('span', { class: 'sp' })]);
-    const mainCol = el('div', { class: 'main-col' }, [topbar, el('div', { class: 'view-host' }, [this.monitor.el])]);
+    this._foneBanner = el('div', { class: 'fone-banner', style: { display: 'none' } }, 'Travado pelo operador');
+    const mainCol = el('div', { class: 'main-col' }, [topbar, this._foneBanner, el('div', { class: 'view-host' }, [this.monitor.el])]);
     this.root.innerHTML = '';
     this.root.append(el('div', { class: 'app-shell' }, [mainCol]));
     this.monitor.refresh();
+    this._syncFoneLock();
     if (!this._raf) this._loop();
   }
 
+  /** Mostra/esconde o aviso de “travado” quando o músico está no fone. */
+  _syncFoneLock() {
+    if (!this._foneBanner || !this._myFoneAsMusician || this._myFone == null || !this._rs) return;
+    const f = this._rs.fones[this._myFone - 1];
+    const blocked = this._rs.paused || (f && f.locked);
+    this._foneBanner.textContent = this._rs.paused ? 'Sala pausada pelo operador' : 'Fone travado pelo operador';
+    this._foneBanner.style.display = blocked ? '' : 'none';
+  }
+
+  _leaveRoom() {
+    this._roomSend({ t: 'room.leave' });
+    this._myId = null; this._myFone = null; this._myFoneAsMusician = false;
+    this._takeView = false; this._joinView = false;
+    this._showConnect();
+  }
+
+  /** Sai da sala do operador sem derrubar nada da mesa. */
+  _teardownRoom() { this._inRoom = false; }
+
   _roomMenu() {
-    const r = this._roomState();
+    const r = this._rs; if (!r) return;
     const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
-    const toggle = (label, sub, get, set) => {
+    const toggle = (label, sub, key) => {
       const b = el('button', { class: 'rm-toggle' }, [
         el('div', { class: 'rm-tg-txt' }, [el('b', {}, label), el('span', {}, sub)]),
-        el('span', { class: 'rm-sw' + (get() ? ' on' : '') }, [el('span', { class: 'knob' })]),
+        el('span', { class: 'rm-sw' + (r[key] ? ' on' : '') }, [el('span', { class: 'knob' })]),
       ]);
-      b.addEventListener('click', () => { set(!get()); this._saveRoom(); b.querySelector('.rm-sw').classList.toggle('on', get()); });
+      b.addEventListener('click', () => { this._roomSend({ t: 'room.update', patch: { [key]: !r[key] } }); close(); });
       return b;
     };
     const action = (iconHtml, label, fn) => {
@@ -474,27 +636,27 @@ class App {
       return b;
     };
     const menu = el('div', { class: 'room-menu' }, [
-      toggle('Abrir sozinho ao conectar', 'Nesta mesa', () => r.autoOpen, (v) => r.autoOpen = v),
-      toggle('Aprovar quem entra pela primeira vez', 'Membros continuam entrando direto', () => r.approve, (v) => r.approve = v),
+      toggle('Abrir o fone sozinho ao entrar', 'O músico já cai num fone livre', 'autoOpen'),
+      toggle('Aprovar quem entra', 'Você libera cada músico antes de ele mexer', 'approve'),
       el('div', { class: 'rm-sep' }),
       action(iconEdit(), 'Editar código', () => this._editCode()),
-      action(iconRefresh(), 'Gerar código novo', () => { r.code = this._genCode(); this._saveRoom(); this._toast('Código novo: ' + r.code); this._showRoom(); }),
+      action(iconRefresh(), 'Gerar código novo', () => { this._roomSend({ t: 'room.newcode' }); this._toast('Código novo gerado'); }),
       el('div', { class: 'rm-sep' }),
-      action(iconLock(), r.lockedAll ? 'Destravar todos' : 'Travar todos', () => { r.lockedAll = !r.lockedAll; this._saveRoom(); this._toast(r.lockedAll ? 'Todos os fones travados' : 'Fones destravados'); this._showRoom(); }),
-      action(iconPause(), r.paused ? 'Retomar' : 'Pausar', () => { r.paused = !r.paused; this._saveRoom(); this._showRoom(); }),
+      action(iconLock(), r.lockedAll ? 'Destravar todos' : 'Travar todos', () => this._roomSend({ t: 'room.update', patch: { lockedAll: !r.lockedAll } })),
+      action(iconPause(), r.paused ? 'Retomar' : 'Pausar', () => this._roomSend({ t: 'room.update', patch: { paused: !r.paused } })),
     ]);
     const ov = el('div', { class: 'room-menu-ov', onclick: (e) => { if (e.target === ov) close(); } }, [menu]);
     document.body.append(ov);
   }
 
   _editCode() {
-    const r = this._roomState();
-    const inp = el('input', { class: 'field', type: 'text', value: r.code, maxlength: '12' });
+    const r = this._rs; if (!r) return;
+    const inp = el('input', { class: 'field', type: 'text', value: r.code, maxlength: '12', autocapitalize: 'characters' });
     const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
-    const save = el('button', { class: 'btn primary', onclick: () => { const v = inp.value.trim().toUpperCase(); if (v) { r.code = v; this._saveRoom(); } close(); this._showRoom(); } }, 'Salvar');
+    const save = el('button', { class: 'btn primary', onclick: () => { const v = inp.value.trim().toUpperCase(); if (v) this._roomSend({ t: 'room.setcode', code: v }); close(); } }, 'Salvar');
     const sheet = el('div', { class: 'cv-sheet' }, [
       el('div', { class: 'cv-head' }, [el('b', {}, 'Editar código'), el('button', { class: 'cv-x', onclick: close }, '✕')]),
-      el('div', { class: 'cv-sub' }, 'Use um código fácil de lembrar para os músicos entrarem.'),
+      el('div', { class: 'cv-sub' }, 'Use um código fácil de ditar para os músicos.'),
       el('div', { style: { padding: '0 16px 16px' } }, [inp, save]),
     ]);
     const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
