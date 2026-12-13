@@ -8,7 +8,19 @@ import { Scenes } from './scenes.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v22 · 2026-12-13';
+export const APP_VERSION = 'v23 · 2026-12-13';
+
+/* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
+   batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
+   do app no window.innerHeight o app preenche exatamente a tela. */
+function setAppVH() {
+  const h = window.innerHeight;
+  if (h) document.documentElement.style.setProperty('--vh', h + 'px');
+}
+setAppVH();
+window.addEventListener('resize', setAppVH);
+window.addEventListener('orientationchange', () => { setAppVH(); setTimeout(setAppVH, 250); });
+if (window.visualViewport) window.visualViewport.addEventListener('resize', setAppVH);
 
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
