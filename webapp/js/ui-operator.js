@@ -488,9 +488,25 @@ export class ChannelDetail {
     // Botão voltar robusto no celular: trata touchend (evita o "clique fantasma"
     // do iOS que atravessava e reabria o canal) e também clique no desktop.
     const closeBtn = el('button', { class: 'ico-btn', 'aria-label': 'Voltar' }, '✕');
-    const doClose = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } this.onClose(); };
-    closeBtn.addEventListener('click', doClose);
-    closeBtn.addEventListener('touchend', doClose, { passive: false });
+    // Só fecha com um TOQUE DELIBERADO de um dedo. No celular em paisagem o polegar
+    // esquerdo descansa bem em cima do ✕ (canto sup. esquerdo); antes, soltar esse
+    // polegar — mesmo durante um arraste no EQ com a outra mão — fechava a tela
+    // ("a tela fica afastando"). Agora ignoramos: multi-toque, arraste e o clique
+    // fantasma do iOS.
+    let tcx = 0, tcy = 0, tMulti = false;
+    closeBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); this.onClose(); });
+    closeBtn.addEventListener('touchstart', (e) => {
+      tMulti = !!(e.touches && e.touches.length > 1);
+      const t = e.changedTouches[0]; tcx = t.clientX; tcy = t.clientY;
+    }, { passive: true });
+    closeBtn.addEventListener('touchend', (e) => {
+      e.preventDefault(); e.stopPropagation();        // mata o clique fantasma do iOS
+      if (tMulti) return;                              // tinha outro dedo na tela
+      if (e.touches && e.touches.length > 0) return;   // ainda há dedo(s) tocando
+      const t = e.changedTouches[0];
+      if (Math.hypot(t.clientX - tcx, t.clientY - tcy) > 12) return; // foi arraste
+      this.onClose();
+    }, { passive: false });
     this.presetBtn = el('button', { class: 'preset-btn', onclick: () => this._openPresets() }, '★ Presets');
     this.prevBtn = el('button', { class: 'ico-btn', onclick: () => this.step(-1) }, '‹');
     this.nextBtn = el('button', { class: 'ico-btn', onclick: () => this.step(1) }, '›');
