@@ -9,7 +9,7 @@ import { el, SETTINGS, saveSettings } from './widgets.js';
 import { CHANNELS, pad2 } from './model.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v28 · 2026-12-14';
+export const APP_VERSION = 'v29 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -45,6 +45,48 @@ const iconLock = () => '<svg viewBox="0 0 24 24" width="18" height="18" fill="no
 const iconPause = () => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg>';
 const iconShare = () => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="M8.1 11 15.9 7M8.1 13l7.8 4"/></svg>';
 const iconSliders = () => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.3" fill="var(--panel)"/><circle cx="15" cy="16" r="2.3" fill="var(--panel)"/></svg>';
+/* ---- tela inicial modernizada (do Figma: MixingTech) ---- */
+const _stroke = (d, w) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="${w || 1.7}" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+const iconMoon = () => _stroke('M20.8 14a8.8 8.8 0 0 1-10.9-10.9A9 9 0 1 0 20.8 14Z');
+const iconSun = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/><circle cx="12" cy="12" r="4.4"/></svg>';
+const iconGlobe = () => _stroke('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z');
+const iconShield = () => _stroke('M12 22s7-3.5 7-9V6l-7-3-7 3v7c0 5.5 7 9 7 9zm-3-9 2 2 4-4');
+const iconMusic = () => _stroke('M9 18V5l11-3v13M9 18a3 2 0 1 1-6 0 3 2 0 0 1 6 0Zm11-3a3 2 0 1 1-6 0 3 2 0 0 1 6 0ZM9 9l11-3');
+const iconPlay = () => _stroke('M8 5.7v12.6a.7.7 0 0 0 1.1.6l10-6.3a.7.7 0 0 0 0-1.2l-10-6.3a.7.7 0 0 0-1.1.6z');
+const iconArrow = () => _stroke('M5 12h14m-6-6 6 6-6 6');
+const iconHeart = () => '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 21 3.8 13A5.6 5.6 0 1 1 12 5.5a5.6 5.6 0 1 1 8.2 7.5Z"/></svg>';
+/** Ícone grande do cartão de acesso (operador = engrenagem+pessoa; músico = fone). */
+const accessIcon = (musician) => musician
+  ? '<svg viewBox="0 0 64 64" width="100%" height="100%" fill="currentColor"><path d="M9 34v-4a23 23 0 0 1 46 0v4h-6v-4a17 17 0 1 0-34 0v4Z"/><path d="M14 30h3v25h-3A11 11 0 0 1 3 44v-3a11 11 0 0 1 11-11Zm36 0h-3v25h3a11 11 0 0 0 11-11v-3a11 11 0 0 0-11-11Z"/><rect x="19" y="30" width="6" height="27" rx="3"/><rect x="39" y="30" width="6" height="27" rx="3"/></svg>'
+  : '<svg viewBox="0 0 64 64" width="100%" height="100%" fill="currentColor"><circle cx="29" cy="15" r="12"/><path d="M4 52a23 23 0 0 1 23-23h4c4 0 7 .8 10 2.2a18 18 0 0 0-8 24.8H9a5 5 0 0 1-5-4Z"/><path fill-rule="evenodd" d="m45 31 1-3h6l1 3 3 1 3-1 4 4-1 3 1 3 3 1v6l-3 1-1 3 1 3-4 4-3-1-3 1-1 3h-6l-1-3-3-1-3 1-4-4 1-3-1-3-3-1v-6l3-1 1-3-1-3 4-4 3 1Zm4 8a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z" transform="translate(4 4) scale(.88)"/></svg>';
+/** Marca MixingTech (logo + palavra + subtítulo). */
+function brandMark() {
+  const n = el('div', { class: 'brand' });
+  n.innerHTML =
+    '<div class="brand-row">'
+    + '<svg class="brand-logo" viewBox="0 0 106 116" fill="none"><g stroke="currentColor" stroke-width="6.3" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M23 79h-5A13 13 0 0 1 5 66V21A16 16 0 0 1 21 5h64a16 16 0 0 1 16 16v65a12 12 0 0 1-12 12h-5a7 7 0 0 1-7-7v-8M5 50h24l8-21 17 41 16-41 9 21h22"/>'
+    + '<circle cx="32" cy="79" r="7"/><circle cx="77" cy="76" r="7"/><circle cx="54" cy="91" r="7"/><path d="M54 98v13"/></g>'
+    + '<circle cx="54" cy="113" r="5" fill="currentColor"/></svg>'
+    + '<div class="brand-word">MIXING<span>TECH</span></div>'
+    + '</div>'
+    + '<div class="brand-sub"><span class="bl"></span><span>MIX MONITOR</span><span class="bl"></span></div>';
+  return n;
+}
+/** Ondas decorativas do fundo da tela inicial. */
+function homeWaves() {
+  const n = el('div', { class: 'home-waves', 'aria-hidden': 'true' });
+  n.innerHTML =
+    '<svg class="w-top" viewBox="0 0 600 330" fill="none"><path d="M286 0h314v311C448 232 332 204 170 273 314 150 163 152 286 0Z" fill="currentColor" opacity=".14"/>'
+    + '<g stroke="currentColor" stroke-width="2">'
+    + '<path d="M613 64C508 68 436 113 330 208" opacity=".18"/><path d="M613 64C508 68 436 113 330 208" transform="translate(0 16)" opacity=".24"/>'
+    + '<path d="M613 64C508 68 436 113 330 208" transform="translate(0 32)" opacity=".3"/><path d="M613 64C508 68 436 113 330 208" transform="translate(0 48)" opacity=".36"/></g></svg>'
+    + '<svg class="w-bot" viewBox="0 0 1200 230" preserveAspectRatio="none" fill="none"><path d="M0 76c174 84 205 154 478 154H0Z" fill="currentColor" opacity=".16"/>'
+    + '<g stroke="currentColor" stroke-width="2"><path d="M-15 42c175 77 231 176 458 188" opacity=".26"/><path d="M-15 42c175 77 231 176 458 188" transform="translate(0 15)" opacity=".34"/>'
+    + '<path d="M-15 42c175 77 231 176 458 188" transform="translate(0 30)" opacity=".42"/></g>'
+    + '<path d="M365 230c323-30 558-122 835-115v115Z" fill="var(--wave-fill1)"/><path d="M365 230c386-38 592-103 835-83v83Z" fill="var(--wave-fill2)"/></svg>';
+  return n;
+}
 // nº de fones padrão (a mesa manda o número real: XR18=6, XR16/XR12=4)
 const FONES = 6;
 
@@ -61,75 +103,85 @@ class App {
     this._showConnect();
   }
 
-  /* ---------------- Conexão ---------------- */
+  /* ---------------- Tela inicial (design MixingTech) ---------------- */
+  _dark() { if (!this._theme) { try { this._theme = localStorage.getItem('xair.theme') || 'light'; } catch (_) { this._theme = 'light'; } } return this._theme === 'dark'; }
+  _toggleTheme() { this._theme = this._dark() ? 'light' : 'dark'; try { localStorage.setItem('xair.theme', this._theme); } catch (_) {} this._showConnect(); }
+  _openOperator(open) { this._opOpen = open; this._showConnect(); requestAnimationFrame(() => { try { this._titleEl && this._titleEl.focus({ preventScroll: true }); } catch (_) {} }); }
+
   _showConnect() {
     this._inRoom = false;
-    // cartão "procurar mesa"
-    const scanBtn = el('button', { class: 'btn scan-btn' }, [el('span', {}, 'Procurar de novo'), el('span', { class: 'scan-spin', html: iconRefresh() })]);
-    scanBtn.addEventListener('click', () => this._scan(scanBtn));
-    const ipRow = el('button', { class: 'scan-ip' }, [
-      el('span', { class: 'ip-ic', html: iconSearch() }),
-      el('span', { class: 'ip-lbl' }, 'Ver todas as mesas ou conectar por IP'),
-      el('span', { class: 'chev' }, '›'),
-    ]);
-    ipRow.addEventListener('click', () => this._showConnectIp());
-    const scanCard = el('div', { class: 'card scan-card' }, [
-      el('div', { class: 'scan-top' }, [
-        el('div', { class: 'ic-badge', html: iconSearch() }),
-        el('div', { class: 'scan-txt' }, [
-          el('b', {}, 'Nenhuma mesa encontrada'),
-          el('span', {}, 'Confira se a mesa está ligada e no mesmo Wi-Fi deste aparelho.'),
+    const opOpen = !!this._opOpen;
+
+    const toggle = el('button', { class: 'home-toggle', 'aria-label': 'Alternar tema', title: 'Tema claro/escuro', html: this._dark() ? iconSun() : iconMoon() });
+    toggle.addEventListener('click', () => this._toggleTheme());
+
+    const h1 = el('h1', { class: 'home-h1', tabindex: '-1' }, opOpen ? 'Acesso do Operador' : 'Bem-vindo! 👋');
+    const sub = el('p', { class: 'home-sub' }, opOpen ? 'Escolha como deseja se conectar à mesa X-Air.' : 'Escolha como deseja acessar o Mix Monitor');
+
+    let block;
+    if (!opOpen) {
+      const accessCard = (musician, label, desc, badgeIc, badge) => el('button', { class: 'access-card ' + (musician ? 'mus' : 'op'), onclick: () => musician ? this._showJoin() : this._openOperator(true) }, [
+        el('span', { class: 'ac-ic', html: accessIcon(musician) }),
+        el('span', { class: 'ac-txt' }, [
+          el('span', { class: 'ac-label' }, label),
+          el('span', { class: 'ac-desc' }, desc),
+          el('span', { class: 'ac-badge' }, [el('span', { class: 'ac-bic', html: badgeIc }), badge]),
         ]),
+        el('span', { class: 'ac-arrow', html: iconArrow() }),
+      ]);
+      block = el('div', { class: 'access-list' }, [
+        accessCard(false, 'Acesso do Operador', 'Conexão com a mesa', iconShield(), 'Controle da mesa'),
+        accessCard(true, 'Acesso do Músico', 'Código individual', iconMusic(), 'Seu fone, seu controle'),
+      ]);
+    } else {
+      const opAct = (primary, icHtml, label, fn) => {
+        const b = el('button', { class: 'op-act' + (primary ? ' primary' : '') }, [el('span', { class: 'op-ic', html: icHtml }), el('span', { class: 'op-lbl' }, label), el('span', { class: 'op-arrow', html: iconArrow() })]);
+        b.addEventListener('click', () => fn(b));
+        return b;
+      };
+      block = el('section', { class: 'op-panel' }, [
+        el('div', { class: 'op-acts' }, [
+          opAct(true, iconRefresh(), 'Procurar mesa', (b) => this._scan(b)),
+          opAct(false, iconGlobe(), 'Conectar por IP', () => this._showConnectIp()),
+          opAct(false, iconSliders(), 'Monitor pessoal', () => this._openRoom()),
+        ]),
+        el('button', { class: 'op-back', onclick: () => this._openOperator(false) }, [el('span', { class: 'bk', html: iconArrow() }), 'Voltar aos acessos']),
+      ]);
+    }
+
+    const demo = el('button', { class: 'home-demo', onclick: () => this._start('offline', null) }, [el('span', { class: 'dic', html: iconPlay() }), 'Experimentar demonstração']);
+    const footer = el('footer', { class: 'home-footer' }, [
+      el('span', { class: 'hf-ic', html: iconSliders() }),
+      el('div', { class: 'hf-txt' }, [
+        el('div', { class: 'hf-name' }, 'MixingTech'),
+        el('div', { class: 'hf-tag' }, [el('span', {}, 'Controle inteligente para sua igreja '), el('span', { class: 'hf-heart', html: iconHeart() })]),
       ]),
-      scanBtn,
-      el('div', { class: 'scan-div' }),
-      ipRow,
     ]);
 
-    // MÚSICO: entra com o código que o operador mostra no aparelho dele
-    const joinCard = el('button', { class: 'list-card', onclick: () => this._showJoin() }, [
-      el('div', { class: 'ic-badge mon', html: iconHeadphone() }),
-      el('div', { class: 'lc-txt' }, [el('b', {}, 'Entrar com código'), el('span', {}, 'Você é músico? Digite o código do seu operador e caia no seu fone.')]),
-      el('div', { class: 'chev' }, '›'),
-    ]);
-    // OPERADOR: cria/mostra a sala e o código para a galera entrar
-    const roomCard = el('button', { class: 'list-card', onclick: () => this._openRoom() }, [
-      el('div', { class: 'ic-badge mon', html: iconSliders() }),
-      el('div', { class: 'lc-txt' }, [el('b', {}, 'Monitor Pessoal (operador)'), el('span', {}, 'Mostre o código, veja quem entrou e controle os fones.')]),
-      el('div', { class: 'chev' }, '›'),
-    ]);
-    const demoCard = el('button', { class: 'list-card', onclick: () => this._start('offline', null) }, [
-      el('div', { class: 'ic-badge demo' }, '✦'),
-      el('div', { class: 'lc-txt' }, [el('b', {}, 'Demonstração'), el('span', {}, 'Monte a mix sem a mesa. Cada modelo guarda onde você parou.')]),
-      el('div', { class: 'chev' }, '›'),
-    ]);
-
-    const screen = el('div', { class: 'screen connect' }, [
-      el('div', { class: 'cx-top' }, [axLogo(), el('span', { class: 'sp' }), el('div', { class: 'cx-badge' }, 'Local')]),
-      el('div', { class: 'hello' }, 'Bem-vindo'),
-      el('div', { class: 'hello-sub' }, 'Nenhuma mesa na rede agora.'),
-      scanCard,
-      joinCard,
-      roomCard,
-      demoCard,
-      this._installHint(),
+    const main = el('main', { class: 'home-main' }, [
+      brandMark(),
+      el('header', { class: 'home-head' }, [h1, sub]),
+      block,
+      demo,
+      footer,
       el('div', { class: 'build-tag' }, APP_VERSION),
     ]);
+    const screen = el('div', { class: 'home', 'data-theme': this._dark() ? 'dark' : 'light' }, [homeWaves(), toggle, main]);
     this.root.innerHTML = ''; this.root.append(screen);
+    this._titleEl = h1;
   }
 
-  /** Sonda a ponte: só entra "ao vivo" se ela responder; senão, segue mostrando
-      "nenhuma mesa". Assim o botão "Procurar de novo" não leva pra lugar nenhum
-      quando não há mesa. */
+  /** Sonda a ponte: só entra "ao vivo" se ela responder. */
   _scan(btn) {
     const { host, port } = this._bridgeHostPort();
-    btn.classList.add('scanning');
+    const lbl = btn && btn.querySelector('.op-lbl');
+    if (btn) { btn.classList.add('searching'); btn.disabled = true; if (lbl) lbl.textContent = 'Procurando mesa…'; }
     let done = false, ws;
     const finish = (ok) => {
       if (done) return; done = true;
-      btn.classList.remove('scanning');
+      if (btn) { btn.classList.remove('searching'); btn.disabled = false; if (lbl) lbl.textContent = 'Procurar mesa'; }
       if (ok) { this._saveConn({ host, port }); this._start('live', `ws://${host}:${port}`); }
-      else { try { ws && ws.close(); } catch (_) {} this._toast('Nenhuma mesa encontrada'); }
+      else { try { ws && ws.close(); } catch (_) {} this._toast('Nenhuma mesa encontrada. Confira a rede ou conecte por IP.'); }
     };
     try {
       ws = new WebSocket(`ws://${host}:${port}`);
