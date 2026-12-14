@@ -31,7 +31,7 @@ export class MonitorView {
 
     // "Fone do músico" — volume geral do fone (fader do bus)
     this.myMeter = new Meter({ width: 300, height: 10, vertical: false });
-    this.myFader = new Fader({ vertical: false, onInput: (v) => this.source.send(`/bus/${pad2(this.bus)}/mix/fader`, [{ f: v }]) });
+    this.myFader = new Fader({ vertical: false, onInput: (v) => this.source.send(`/bus/${this.bus}/mix/fader`, [{ f: v }]) });
     this.myFader.el.classList.add('round');
     this.myDb = el('div', { class: 'mr-db' });
     const masterRow = el('div', { class: 'mon-row master' }, [
@@ -101,10 +101,10 @@ export class MonitorView {
 
   refresh() {
     const b = this.bus;
-    const bname = this.state.get(`/bus/${pad2(b)}/config/name`, `Monitor ${b}`);
+    const bname = this.state.get(`/bus/${b}/config/name`, `Monitor ${b}`);
     this.headTitle.textContent = bname;
     this.headChip.textContent = `${bname} · AUX ${b}`;
-    const bf = this.state.get(`/bus/${pad2(b)}/mix/fader`, 0.75);
+    const bf = this.state.get(`/bus/${b}/mix/fader`, 0.75);
     this.myFader.set(bf); this.myDb.textContent = fmtDb(bf) + ' dB';
     for (const r of this.rows) {
       r.name.textContent = this.state.get(`/ch/${pad2(r.c)}/config/name`, `Canal ${r.c}`);
@@ -117,7 +117,7 @@ export class MonitorView {
 
   _onChange(address) {
     const b = pad2(this.bus);
-    if (address.includes(`/mix/${b}/`) || address.startsWith(`/bus/${b}`) || address.includes('/config/name') || address.includes('/config/color')) {
+    if (address.includes(`/mix/${pad2(b)}/`) || address.startsWith(`/bus/${b}`) || address.includes('/config/name') || address.includes('/config/color')) {
       this.refresh();
     }
   }

@@ -11,7 +11,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v53 · 2026-12-14';
+export const APP_VERSION = 'v54 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -504,6 +504,7 @@ class App {
     if (d.parentNode) d.parentNode.removeChild(d);
     document.body.append(d); // tela cheia (2 colunas em paisagem, via CSS)
     if (c === 'lr') { this.detail.openMaster(); return; }
+    if (typeof c === 'string') { const [k, n] = c.split(':'); if (k === 'bus') this.detail.openBus(+n); else this.detail.openFx(+n); return; }
     if (this.mixer.setSelected) this.mixer.setSelected(c);
     this.detail.open(c);
   }

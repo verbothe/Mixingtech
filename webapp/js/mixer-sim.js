@@ -97,7 +97,7 @@ export class MixerSim {
     for (const suf of ['/gain', '/phantom']) if (this.state[ha + suf]) this._apply(hb + suf, [this._typed(ha + suf)]);
   }
   _copyBus(a, b) {
-    const pa = `/bus/${pad2(a)}`, pb = `/bus/${pad2(b)}`;
+    const pa = `/bus/${a}`, pb = `/bus/${b}`;
     for (const addr of Object.keys(this.state)) {
       if (!addr.startsWith(pa + '/')) continue;
       if (/\/config\/(name|color)$/.test(addr)) continue;

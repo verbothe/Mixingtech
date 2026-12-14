@@ -14,6 +14,7 @@ import { EQ_TYPES, isCutType, channelEqDb } from './dsp.js';
 import { CHANNELS, BUSES, FX, pad2 } from './model.js';
 import { CustomView } from './scenes.js';
 import { PRESETS, applyPreset } from './presets.js';
+import { FX_TYPES, fxParams, isDelayType, delayTimeValue } from './fx-defs.js';
 // escala impressa sobre o medidor horizontal (esquerda → direita)
 const SCALE = ['Clip', '+12', '+6', '0', '-6', '-12', '-18', '-24', '-30'];
 
@@ -47,8 +48,8 @@ class Strip {
     this.orient = opts.orient || 'h';
     this.activeMutes = 0; // bitmask dos Mute Groups ligados (vem da MixerView)
     this.prefix = kind === 'ch' ? `/ch/${pad2(index)}`
-      : kind === 'bus' ? `/bus/${pad2(index)}`
-      : kind === 'fx' ? `/fxsend/${pad2(index)}`
+      : kind === 'bus' ? `/bus/${index}`
+      : kind === 'fx' ? `/fxsend/${index}`
       : kind === 'dca' ? `/dca/${index}`
       : '/lr';
     this.solo = false;
@@ -67,9 +68,9 @@ class Strip {
     if (vert) this._buildVertical(finKids); else this._buildHorizontal(finKids);
 
     // abre a tela de ajuste tocando no rótulo (não no fader): canais e master
-    if (kind === 'ch' || kind === 'lr') {
+    if (kind !== 'dca') {
       this.foot.style.cursor = 'pointer';
-      this.foot.addEventListener('click', () => onOpen(kind === 'lr' ? 'lr' : index));
+      this.foot.addEventListener('click', () => onOpen(kind === 'ch' ? index : kind === 'lr' ? 'lr' : `${kind}:${index}`));
     }
     this.update();
   }
@@ -467,10 +468,10 @@ export class MixerView {
     while (ms > 1000) ms /= 2; while (ms < 200) ms *= 2; // mantém na faixa musical
     bpmEl.textContent = Math.round(60000 / ms) + ' BPM';
     msEl.textContent = Math.round(ms) + ' ms';
-    const v = Math.max(0, Math.min(1, (ms - 20) / 980));
+    // ajusta o TIME de todo FX que for Stereo Delay
     let any = false;
-    for (let f = 1; f <= FX; f++) if (this.state.get(`/fx/${f}/type`, 0) === 2) { this.source.send(`/fx/${f}/time`, [{ f: v }]); any = true; }
-    if (!any) this.source.send('/fx/3/time', [{ f: v }]); // fallback: FX 3 (Delay)
+    for (let f = 1; f <= FX; f++) if (isDelayType(this.state.get(`/fx/${f}/type`, 0))) { this.source.send(`/fx/${f}/par/02`, [{ f: delayTimeValue(ms) }]); any = true; }
+    if (!any) toast('Nenhum FX está como Stereo Delay.');
   }
 
   setSelected(c) {
@@ -622,11 +623,15 @@ export class ChannelDetail {
     this.state.subscribeAny((address) => {
       if (address.startsWith(this.prefix)
         || (this.kind === 'ch' && address.startsWith(`/headamp/${pad2(this.ch)}`))
+        || (this.eqPrefix && address.startsWith(this.eqPrefix + '/'))
+        || (this.kind === 'fx' && address.startsWith(`/fx/${this.ch}/`))
+        || ((this.kind === 'bus' || this.kind === 'fx') && /^\/ch\/\d\d\/mix\/\d\d\//.test(address))
         || address.indexOf('/config/chlink/') === 0) this.refresh();
     });
   }
 
   _a(suf) { return `${this.prefix}${suf}`; }
+  _e(suf) { return `${this.eqPrefix || this.prefix}${suf}`; } // EQ do FX fica no retorno /rtn/N
   _toggleMute() { const on = this.state.get(this._a('/mix/on'), 1); this.source.send(this._a('/mix/on'), [{ i: on ? 0 : 1 }]); }
 
   _renderTabs(defs) {
@@ -639,24 +644,47 @@ export class ChannelDetail {
   }
 
   open(c) {
-    this.kind = 'ch'; this.ch = c; this.prefix = `/ch/${pad2(c)}`; this.nBands = 4;
+    const fresh = this.kind !== 'ch'; this.kind = 'ch'; this.ch = c; this.prefix = `/ch/${pad2(c)}`; this.nBands = 4; this.eqPrefix = null;
     this.eqView.setChannel(c);
     this.presetBtn.style.display = ''; this.prevBtn.style.display = ''; this.nextBtn.style.display = '';
     this._renderTabs([['geral', 'GERAL'], ['input', 'INPUT'], ['eq', 'EQ'], ['gate', 'GATE'], ['comp', 'COMP'], ['sends', 'SENDS']]);
-    if (!this.tabEls[this.tab]) this.tab = 'geral';
+    if (fresh || !this.tabEls[this.tab]) this.tab = 'geral';
     this.setTab(this.tab); this.refresh();
   }
 
   openMaster() {
-    this.kind = 'lr'; this.prefix = '/lr'; this.nBands = 6;
+    const fresh = this.kind !== 'lr'; this.kind = 'lr'; this.prefix = '/lr'; this.nBands = 6; this.eqPrefix = null;
     this.eqView.setTarget({ prefix: '/lr', nBands: 6, hasHp: false });
     this.presetBtn.style.display = 'none'; this.prevBtn.style.display = 'none'; this.nextBtn.style.display = 'none';
     this._renderTabs([['main', 'MAIN'], ['eq', 'EQ'], ['comp', 'COMP']]);
-    if (!this.tabEls[this.tab]) this.tab = 'eq';
+    if (fresh || !this.tabEls[this.tab]) this.tab = 'eq';
     this.setTab(this.tab); this.refresh();
   }
 
-  step(d) { if (this.kind !== 'ch') return; const n = Math.max(1, Math.min(CHANNELS, this.ch + d)); this.open(n); }
+  /** Auxiliar (monitor): EQ de 6 bandas, compressor e quais canais vão para ele. */
+  openBus(n) {
+    const fresh = this.kind !== 'bus'; this.kind = 'bus'; this.ch = n; this.prefix = `/bus/${n}`; this.nBands = 6; this.eqPrefix = null;
+    this.eqView.setTarget({ prefix: this.prefix, nBands: 6, hasHp: false });
+    this.presetBtn.style.display = 'none'; this.prevBtn.style.display = ''; this.nextBtn.style.display = '';
+    this._renderTabs([['eq', 'EQ'], ['comp', 'COMP'], ['mixa', 'CANAIS']]);
+    if (fresh || !this.tabEls[this.tab]) this.tab = 'eq';
+    this.setTab(this.tab); this.refresh();
+  }
+  /** Efeito: tipo e parâmetros, EQ do retorno (/rtn/N) e quais canais mandam para ele. */
+  openFx(n) {
+    const fresh = this.kind !== 'fx'; this.kind = 'fx'; this.ch = n; this.prefix = `/fxsend/${n}`; this.nBands = 4; this.eqPrefix = `/rtn/${n}`;
+    this.eqView.setTarget({ prefix: this.eqPrefix, nBands: 4, hasHp: false });
+    this.presetBtn.style.display = 'none'; this.prevBtn.style.display = ''; this.nextBtn.style.display = '';
+    this._renderTabs([['fx', 'EFEITO'], ['eq', 'EQ'], ['mixa', 'CANAIS']]);
+    if (fresh || !this.tabEls[this.tab]) this.tab = 'fx';
+    this.setTab(this.tab); this.refresh();
+  }
+
+  step(d) {
+    const max = { ch: CHANNELS, bus: BUSES, fx: FX }[this.kind]; if (!max) return;
+    const n = Math.max(1, Math.min(max, this.ch + d));
+    if (this.kind === 'ch') this.open(n); else if (this.kind === 'bus') this.openBus(n); else this.openFx(n);
+  }
 
   // posição do ponteiro/toque relativa ao canvas (px CSS) + tamanho
   _evPos(cv, e) {
@@ -717,7 +745,7 @@ export class ChannelDetail {
     this.refs = []; // controles extras (grupos, insert) atualizados em refresh()
     // campos das abas antigas apontariam para elementos fora da tela
     for (const k of ['gainRow', 'eqOnSw', 'gateOnSw', 'compOnSw', 'sendRows', 'gThrs', 'gRng', 'cThrs', 'cRatio', 'freqRow', 'ovSw']) this[k] = null;
-    const build = { geral: this._buildGeral, main: this._buildMain, input: this._buildInput, eq: this._buildEq, gate: this._buildGate, comp: this._buildComp, sends: this._buildSends }[t];
+    const build = { fx: this._buildFx, mixa: this._buildMixA, geral: this._buildGeral, main: this._buildMain, input: this._buildInput, eq: this._buildEq, gate: this._buildGate, comp: this._buildComp, sends: this._buildSends }[t];
     const nodes = build.call(this);
     (Array.isArray(nodes) ? nodes : [nodes]).forEach((n) => this.bodyEl.append(n));
     this.refresh();
@@ -739,9 +767,73 @@ export class ChannelDetail {
   _insertRow() {
     const on = sw('INSERT', () => !!this.state.get(this._a('/insert/on'), 0), (v) => this.source.send(this._a('/insert/on'), [{ i: v ? 1 : 0 }]));
     const slot = seg([{ v: 0, t: 'Nenhum' }, { v: 1, t: 'FX1' }, { v: 2, t: 'FX2' }, { v: 3, t: 'FX3' }, { v: 4, t: 'FX4' }],
-      () => this.state.get(this._a('/insert/fxslot'), 0), (v) => this.source.send(this._a('/insert/fxslot'), [{ i: v }]), true);
+      () => this.state.get(this._a('/insert/sel'), 0), (v) => this.source.send(this._a('/insert/sel'), [{ i: v }]), true);
     this.refs.push(on, slot);
     return el('div', { class: 'ins-row' }, [on, slot]);
+  }
+
+  // ---------------- EFEITO (FX 1..4) ----------------
+  _buildFx() {
+    const n = this.ch, typeA = `/fx/${n}/type`;
+    const type = Math.round(this.state.get(typeA, 0));
+    const typeBtn = el('button', { class: 'type-btn', onclick: () => this._openFxTypes() }, [
+      el('span', { class: 'fx-num' }, String(type + 1)), el('span', {}, FX_TYPES[type] || `Tipo ${type}`), el('span', { class: 'ov-go' }, '›'),
+    ]);
+    this.fxType = type;
+    const rows = fxParams(type).map(([lbl, fmt], i) => {
+      const a = `/fx/${n}/par/${pad2(i + 1)}`;
+      const r = slider(lbl, '', () => this.state.get(a, 0.5), (v) => this.source.send(a, [{ f: v }]), fmt);
+      r.refresh = ((orig) => () => orig(this.state.get(a, 0.5)))(r.refresh);
+      this.refs.push(r); return r;
+    });
+    const rtn = slider('RETORNO', '', () => this.state.get(`/rtn/${n}/mix/fader`, 0.75), (v) => this.source.send(`/rtn/${n}/mix/fader`, [{ f: v }]), (v) => fmtDb(v) + ' dB');
+    rtn.refresh = ((orig) => () => orig(this.state.get(`/rtn/${n}/mix/fader`, 0.75)))(rtn.refresh);
+    const rtnOn = sw('RETORNO LIGADO', () => !!this.state.get(`/rtn/${n}/mix/on`, 1), (v) => this.source.send(`/rtn/${n}/mix/on`, [{ i: v ? 1 : 0 }]));
+    this.refs.push(rtn, rtnOn);
+    return [
+      el('div', { class: 'section' }, [
+        el('div', { class: 'lbl-top' }, 'EFEITO'), typeBtn,
+        el('div', { class: 'lbl-top', style: { marginTop: '12px' } }, 'RETORNO DO EFEITO NA MESA'), rtn, rtnOn,
+      ]),
+      el('div', { class: 'section fx-pars' }, [el('div', { class: 'lbl-top' }, 'PARÂMETROS'), ...rows]),
+    ];
+  }
+  _openFxTypes() {
+    const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    const cur = Math.round(this.state.get(`/fx/${this.ch}/type`, 0));
+    const list = el('div', { class: 'fx-list' }, FX_TYPES.map((name, t) =>
+      el('button', { class: 'fx-opt' + (t === cur ? ' on' : ''), onclick: () => {
+        this.source.send(`/fx/${this.ch}/type`, [{ i: t }]); close(); this.setTab('fx');
+      } }, `${t + 1}. ${name}`)));
+    const sheet = el('div', { class: 'cv-sheet' }, [
+      el('div', { class: 'cv-head' }, [el('b', {}, `Tipo do efeito — FX ${this.ch}`), el('button', { class: 'cv-x', onclick: close }, '✕')]),
+      list,
+    ]);
+    const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
+    document.body.append(ov);
+  }
+
+  // ---------------- CANAIS que mandam para este AUX / FX ----------------
+  _buildMixA() {
+    const m = pad2(this.kind === 'fx' ? BUSES + this.ch : this.ch); // envio /ch/NN/mix/MM: 01..06 AUX, 07..10 FX
+    const rows = [];
+    for (let c = 1; c <= CHANNELS; c++) {
+      const a = `/ch/${pad2(c)}/mix/${m}/level`, tapA = `/ch/${pad2(c)}/mix/${m}/tap`;
+      const pill = el('button', { class: 'send-pill', onclick: () => this.source.send(tapA, [{ i: this.state.get(tapA, 4) < 4 ? 4 : 0 }]) });
+      const val = el('div', { class: 'val' });
+      const f = new Fader({ vertical: false, onInput: (v) => { this.source.send(a, [{ f: v }]); val.textContent = fmtDb(v); } });
+      if (this.kind === 'fx') f.el.classList.add('h-purple');
+      const name = el('span');
+      const row = el('div', { class: 'send-row' }, [pill, el('div', { class: 'lbl' }, [name, el('small', {}, `CH ${c}`)]), f.el, val]);
+      row.refresh = () => {
+        const v = this.state.get(a, 0.4); f.set(v); val.textContent = fmtDb(v);
+        const pre = this.state.get(tapA, 4) < 4; pill.classList.toggle('pre', pre); pill.textContent = pre ? 'Pre' : 'Post';
+        name.textContent = this.state.get(`/ch/${pad2(c)}/config/name`, `Canal ${c}`);
+      };
+      row.refresh(); this.refs.push(row); rows.push(row);
+    }
+    const dest = this.kind === 'fx' ? `FX ${this.ch}` : `AUX ${this.ch}`;
+    return el('div', { class: 'section span2' }, [el('div', { class: 'lbl-top' }, `QUANTO DE CADA CANAL VAI PARA O ${dest}`), ...rows]);
   }
 
   // ---------------- GERAL (visão compacta, tudo do canal numa tela) ----------------
@@ -755,7 +847,7 @@ export class ChannelDetail {
     this.linkAddr = `/config/chlink/${odd}-${odd + 1}`;
     this.ovSw = [
       tg('+48V', this._ha('/phantom')), tg('Ø', this._a('/preamp/invert')), tg('LINK', this.linkAddr),
-      tg('GATE', this._a('/gate/on')), tg('EQ', this._a('/eq/on'), true), tg('LOW CUT', this._a('/preamp/hpon')), tg('COMP', this._a('/dyn/on')),
+      tg('GATE', this._a('/gate/on')), tg('EQ', this._e('/eq/on'), true), tg('LOW CUT', this._a('/preamp/hpon')), tg('COMP', this._a('/dyn/on')),
     ];
     const [v48, ph, lk, gOn, eqOn, lcOn, cOn] = this.ovSw;
     this.gainRow = slider('GAIN', '', () => this.state.get(this._ha('/gain'), 0.3), (v) => this.source.send(this._ha('/gain'), [{ f: v }]), fmtGain);
@@ -845,11 +937,11 @@ export class ChannelDetail {
   _bandColors() { return ['#ef4444', '#f97316', '#eab308', '#22c55e', '#38bdf8', '#a78bfa']; }
   _bandColor(b) { return b === 'hp' ? '#8b95a5' : this._bandColors()[b - 1]; }
   _buildEq() {
-    this.eqOnSw = sw('EQ', () => !!this.state.get(this._a('/eq/on'), 1), (v) => this.source.send(this._a('/eq/on'), [{ i: v ? 1 : 0 }]));
+    this.eqOnSw = sw('EQ', () => !!this.state.get(this._e('/eq/on'), 1), (v) => this.source.send(this._e('/eq/on'), [{ i: v ? 1 : 0 }]));
     const reset = el('button', { class: 'reset-btn', onclick: () => this._eqReset() }, 'RESET');
 
     // canal: HPF + 4 bandas; master: 6 bandas (sem low-cut)
-    const bandList = this.kind === 'ch' ? ['hp', 1, 2, 3, 4] : [1, 2, 3, 4, 5, 6];
+    const bandList = this.kind === 'ch' ? ['hp', 1, 2, 3, 4] : Array.from({ length: this.nBands }, (_, i) => i + 1);
     if (!bandList.includes(this.band)) this.band = this.kind === 'ch' ? 'hp' : 1;
     this.bandTabs = {};
     const bandRow = el('div', { class: 'band-tabs' }, bandList.map((b) => {
@@ -880,7 +972,7 @@ export class ChannelDetail {
     this._selBand(this.band);
     return [graphSec, ctrlSec];
   }
-  _eqReset() { for (let b = 1; b <= this.nBands; b++) { this.source.send(this._a(`/eq/${b}/g`), [{ f: 0.5 }]); } this.refresh(); }
+  _eqReset() { for (let b = 1; b <= this.nBands; b++) { this.source.send(this._e(`/eq/${b}/g`), [{ f: 0.5 }]); } this.refresh(); }
   _antiFeedback() {
     const peak = this.eqView.findPeak();
     if (!peak) { toast('Sem pico de microfonia claro agora.'); return; }
@@ -888,14 +980,14 @@ export class ChannelDetail {
     // usa a banda cuja frequência está mais perto do pico
     let band = 1, bestD = Infinity;
     for (let b = 1; b <= this.nBands; b++) {
-      const bf = eqFreqHz(this.state.get(this._a(`/eq/${b}/f`), 0.5));
+      const bf = eqFreqHz(this.state.get(this._e(`/eq/${b}/f`), 0.5));
       const d = Math.abs(Math.log(bf) - Math.log(hz));
       if (d < bestD) { bestD = d; band = b; }
     }
-    this.source.send(this._a('/eq/on'), [{ i: 1 }]);
-    this.source.send(this._a(`/eq/${band}/f`), [{ f: hzToEqFreq(hz) }]);
-    this.source.send(this._a(`/eq/${band}/g`), [{ f: dbToEqGain(-6) }]);
-    this.source.send(this._a(`/eq/${band}/q`), [{ f: 0.12 }]); // Q estreito (notch)
+    this.source.send(this._e('/eq/on'), [{ i: 1 }]);
+    this.source.send(this._e(`/eq/${band}/f`), [{ f: hzToEqFreq(hz) }]);
+    this.source.send(this._e(`/eq/${band}/g`), [{ f: dbToEqGain(-6) }]);
+    this.source.send(this._e(`/eq/${band}/q`), [{ f: 0.12 }]); // Q estreito (notch)
     this.eqView.markFeedback(hz);
     this._selBand(band);
     this.refresh();
@@ -904,15 +996,15 @@ export class ChannelDetail {
   }
   _bandGet(p) {
     if (this.band === 'hp') return p === 'f' ? this.state.get(this._a('/preamp/hpf'), 0) : 0.5;
-    return this.state.get(this._a(`/eq/${this.band}/${p}`), 0.5);
+    return this.state.get(this._e(`/eq/${this.band}/${p}`), 0.5);
   }
   _bandSet(p, v) {
     if (this.band === 'hp') { if (p === 'f') this.source.send(this._a('/preamp/hpf'), [{ f: v }]); return; }
-    this.source.send(this._a(`/eq/${this.band}/${p}`), [{ f: v }]);
+    this.source.send(this._e(`/eq/${this.band}/${p}`), [{ f: v }]);
   }
   // tipo na mesa é inteiro: 0 Lo-Cut, 1 Lo-Shelf, 2 PEQ, 3 VEQ, 4 Hi-Shelf, 5 Hi-Cut
-  _bandType() { return this.band === 'hp' ? 2 : Math.max(0, Math.min(5, Math.round(this.state.get(this._a(`/eq/${this.band}/type`), 2)))); }
-  _setBandType(t) { if (this.band !== 'hp') { this.source.send(this._a(`/eq/${this.band}/type`), [{ i: t }]); this._selBand(this.band); this.eqView.draw(); } }
+  _bandType() { return this.band === 'hp' ? 2 : Math.max(0, Math.min(5, Math.round(this.state.get(this._e(`/eq/${this.band}/type`), 2)))); }
+  _setBandType(t) { if (this.band !== 'hp') { this.source.send(this._e(`/eq/${this.band}/type`), [{ i: t }]); this._selBand(this.band); this.eqView.draw(); } }
   _openTypes() {
     const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
     const cur = this._bandType();
@@ -1168,8 +1260,8 @@ export class ChannelDetail {
       if (isFx) f.el.classList.add('h-purple');
       const val = el('div', { class: 'val' });
       const name = isFx
-        ? this.state.get(`/fxsend/${pad2(n - BUSES)}/config/name`, `FX ${n - BUSES}`)
-        : this.state.get(`/bus/${pad2(n)}/config/name`, `Monitor ${n}`);
+        ? this.state.get(`/fxsend/${n - BUSES}/config/name`, `FX ${n - BUSES}`)
+        : this.state.get(`/bus/${n}/config/name`, `Monitor ${n}`);
       rows.push(el('div', { class: 'send-row' }, [
         pill,
         el('div', { class: 'lbl' }, [el('span', {}, name), el('small', {}, isFx ? `FX ${n - BUSES}` : `AUX ${n}`)]),
@@ -1188,6 +1280,14 @@ export class ChannelDetail {
     if (this.kind === 'lr') {
       this.badge.textContent = 'MASTER';
       this.titleEl.textContent = this.state.get('/lr/config/name', 'Main L/R');
+    } else if (this.kind === 'bus') {
+      this.badge.textContent = `AUX ${this.ch}`;
+      this.titleEl.textContent = this.state.get(this._a('/config/name'), `Monitor ${this.ch}`);
+    } else if (this.kind === 'fx') {
+      this.badge.textContent = `FX ${this.ch}`;
+      this.titleEl.textContent = this.state.get(this._a('/config/name'), `FX ${this.ch}`);
+      // o tipo mudou na mesa (ou por outro aparelho): refaz a lista de parâmetros
+      if (this.tab === 'fx' && Math.round(this.state.get(`/fx/${this.ch}/type`, 0)) !== this.fxType) { this.setTab('fx'); return; }
     } else {
       this.badge.textContent = `CH ${this.ch}`;
       this.titleEl.textContent = this.state.get(this._a('/config/name'), `Canal ${this.ch}`);

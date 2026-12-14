@@ -1173,3 +1173,10 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 .vstrip-mini{height:50px}
 @media (max-width:540px){ .vstrip-mini{height:44px} }
 @media (max-width:540px), (max-height:540px){ .in-meter,.in-meter canvas{height:70px!important} }
+/* efeitos: tipo + lista */
+.fx-num{flex:none;min-width:26px;height:22px;border-radius:6px;background:var(--panel2);color:var(--cyan);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.fx-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+.fx-opt{text-align:left;padding:10px 12px;border-radius:9px;border:1px solid var(--line2);background:var(--panel);color:var(--txt);font-size:13px;font-weight:600}
+.fx-opt.on{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan) inset;color:#fff}
+.send-row .send-pill{flex:none;width:48px}
+.fx-pars .srow .lbl{width:78px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
