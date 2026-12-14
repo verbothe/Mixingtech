@@ -7,9 +7,10 @@ import { MonitorView } from './ui-monitor.js';
 import { Scenes } from './scenes.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 import { CHANNELS, pad2 } from './model.js';
+import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v35 · 2026-12-14';
+export const APP_VERSION = 'v36 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -102,7 +103,76 @@ class App {
     this._installEvent = null;
     this._status = { connected: false };
     this._listenInstall();
-    this._showConnect();
+    this._loading('Carregando…', () => this._showRole(), 1500);
+  }
+
+  /** Tela de carregamento (marca + barra). Só segue se ninguém navegou antes. */
+  _loading(text, next, ms) {
+    const id = this._loadId = (this._loadId || 0) + 1;
+    this._reshow = () => this._loading(text, next, ms);
+    this._brandScreen([el('div', { class: 'splash' }, [
+      brandMark(),
+      el('div', { class: 'sp-lbl' }, text),
+      el('div', { class: 'sp-bar' }, [el('span')]),
+      el('div', { class: 'sp-ver' }, `Versão ${APP_VERSION}`),
+    ])]);
+    this.root.querySelector('.sp-bar span').style.animationDuration = ms + 'ms';
+    setTimeout(() => { if (this._loadId === id) next(); }, ms);
+  }
+
+  /** Operador: com sessão aberta vai à home; senão, login (ou criar conta). */
+  _operatorGo() {
+    if (!Auth.session()) return this._showLogin(Auth.account() ? 'login' : 'create');
+    this._loading('Carregando sua conta…', () => this._showConnect(), 700);
+  }
+
+  _showLogin(mode = 'login') {
+    this._loadId++; // cancela um carregamento pendente
+    this._reshow = () => this._showLogin(mode);
+    const create = mode === 'create';
+    const acc = Auth.account();
+    const name = el('input', { class: 'field', type: 'text', placeholder: 'Seu nome', autocomplete: 'name' });
+    const email = el('input', { class: 'field', type: 'email', placeholder: 'Insira o seu e-mail', autocomplete: 'email', inputmode: 'email', value: (!create && acc && acc.email) || '' });
+    const pw = el('input', { class: 'field', type: 'password', placeholder: create ? 'Crie uma senha (mín. 6 caracteres)' : 'Insira a sua senha', autocomplete: create ? 'new-password' : 'current-password' });
+    const eye = el('button', { class: 'pw-eye', type: 'button', 'aria-label': 'Mostrar senha', html: _stroke('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z') });
+    eye.addEventListener('click', () => { pw.type = pw.type === 'password' ? 'text' : 'password'; });
+    const submit = () => {
+      const e = email.value.trim(), p = pw.value;
+      if (create) {
+        if (!name.value.trim()) return this._toast('Digite o seu nome.');
+        if (!/^\S+@\S+\.\S+$/.test(e)) return this._toast('Digite um e-mail válido.');
+        if (p.length < 6) return this._toast('A senha precisa de pelo menos 6 caracteres.');
+        Auth.create(name.value, e, p);
+      } else if (!Auth.login(e, p)) return this._toast('E-mail ou senha não conferem.');
+      this._operatorGo();
+    };
+    const go = el('button', { class: 'btn primary', onclick: submit }, create ? 'Criar conta' : 'Entrar');
+    const forgot = el('button', { class: 'brand-link login-forgot', type: 'button' }, 'Esqueci a senha');
+    forgot.addEventListener('click', () => {
+      if (confirm('Sem internet não dá para mandar e-mail. Apagar a conta deste aparelho e criar outra?\nSuas cenas e mixes continuam salvas.')) { Auth.forget(); this._showLogin('create'); }
+    });
+    const swap = el('p', { class: 'login-swap' }, create
+      ? ['Já tem conta? ', el('button', { class: 'brand-link', onclick: () => this._showLogin('login') }, 'Entrar')]
+      : ['Ainda não tem conta? ', el('button', { class: 'brand-link', onclick: () => this._showLogin('create') }, 'Criar conta')]);
+    const form = el('div', { class: 'brand-form' }, [
+      create ? name : null,
+      email,
+      el('div', { class: 'pw-wrap' }, [pw, eye]),
+      create ? null : forgot,
+      go,
+    ].filter(Boolean));
+    form.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') submit(); });
+    this._brandScreen([
+      el('div', { class: 'join-top' }, [el('button', { class: 'brand-back icon', 'aria-label': 'Voltar', html: iconArrow(), onclick: () => this._showRole() }), el('div', { class: 'join-ttl' }, 'Modo Operador')]),
+      el('header', { class: 'home-head' }, [
+        el('h1', { class: 'home-h1' }, create ? 'Crie sua conta' : 'Acesse sua conta'),
+        el('p', { class: 'home-sub' }, create
+          ? (acc ? 'Isso substitui a conta salva neste aparelho.' : 'Fica salva só neste aparelho — funciona sem internet.')
+          : 'Entre com seu e-mail e senha pra continuar.'),
+      ]),
+      form, swap,
+      el('div', { class: 'build-tag' }, APP_VERSION),
+    ], { tall: true });
   }
 
   /* ---------------- Identidade visual / tema (MixingTech) ---------------- */
@@ -153,10 +223,13 @@ class App {
     ]);
 
     // topo só no celular (marca + tema)
-    const mTop = el('div', { class: 'op-mtop' }, [brandMark(), el('button', { class: 'home-toggle', 'aria-label': 'Alternar tema', html: this._dark() ? iconSun() : iconMoon(), onclick: () => this._toggleTheme() })]);
+    const mTop = el('div', { class: 'op-mtop' }, [brandMark(), el('div', { class: 'opm-acts' }, [
+      el('button', { class: 'home-toggle', 'aria-label': 'Alternar tema', html: this._dark() ? iconSun() : iconMoon(), onclick: () => this._toggleTheme() }),
+      el('button', { class: 'home-toggle', 'aria-label': 'Configurações', html: iconGear(), onclick: () => this._settingsSheet() }),
+    ])]);
 
     const head = el('header', { class: 'op-welcome' }, [
-      el('h1', { class: 'opw-h1', tabindex: '-1' }, 'Bem-vindo'),
+      el('h1', { class: 'opw-h1', tabindex: '-1' }, 'Bem-vindo' + ((Auth.session() || {}).name ? ', ' + Auth.session().name.split(' ')[0] : '')),
       el('p', { class: 'opw-sub' }, 'Nenhuma mesa na rede agora.'),
     ]);
 
@@ -217,9 +290,17 @@ class App {
   _settingsSheet() {
     const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
     const themeRow = el('button', { class: 'rm-act', onclick: () => { close(); this._toggleTheme(); } }, [el('span', {}, this._dark() ? 'Tema claro' : 'Tema escuro')]);
+    const acc = Auth.session();
+    const modeRow = el('button', { class: 'rm-act', onclick: () => { close(); this._showRole(); } }, [el('span', {}, 'Trocar modo (operador / músico)')]);
+    const outRow = el('button', { class: 'rm-act danger', onclick: () => {
+      if (!confirm('Sair da sua conta? Para entrar de novo, use o seu e-mail e senha.')) return;
+      close(); Auth.logout(); this._showLogin('login');
+    } }, [el('span', {}, 'Sair da conta' + (acc ? ` (${acc.email})` : ''))]);
     const menu = el('div', { class: 'room-menu' }, [
       el('div', { class: 'rm-title' }, 'Configurações'),
       themeRow,
+      modeRow,
+      acc ? outRow : null,
       el('div', { class: 'rm-sep' }),
       el('div', { class: 'rm-note' }, `MixingTech · ${APP_VERSION}`),
     ]);
@@ -272,10 +353,12 @@ class App {
 
     this.source.connect();
   }
-  _start(mode, wsUrl) { this._ensureSource(mode, wsUrl); this._showRole(); }
+  // só o operador chega aqui (o modo já foi escolhido na entrada do app)
+  _start(mode, wsUrl) { this._ensureSource(mode, wsUrl); this._enter('operator'); }
 
-  /* ---------------- Login (quem é quem) ---------------- */
+  /* ---------------- Entrada: escolher o modo ---------------- */
   _showRole() {
+    this._loadId++; // cancela um carregamento pendente
     this._inRoom = false;
     this._reshow = () => this._showRole();
     const li = (t) => el('li', {}, [el('span', { class: 'ck' }, '✓'), el('span', {}, t)]);
@@ -287,35 +370,15 @@ class App {
       el('div', { class: 'rc-link' }, link + ' ›'),
     ]);
     const opCard = card('op', iconSliders(), 'Modo Operador', 'Para quem opera a mesa.',
-      ['O mixer completo da mesa', 'EQ, gate e compressor por canal', 'RTA e todos os auxiliares'],
-      'Entrar como operador', () => this._enter('operator'));
+      ['O mixer completo da mesa', 'O Monitor Pessoal dos músicos', 'Cenas, presets e efeitos'],
+      'Entrar como operador', () => this._operatorGo());
     const monCard = card('mon', iconHeadphone(), 'Modo Músico', 'Para quem toca e quer o próprio retorno.',
-      ['Sem conta: escolha o seu fone', 'Monte a sua própria mix', 'Controla apenas o seu retorno'],
-      'Entrar como músico', () => this._showBusPicker());
+      ['Sem conta: só o código da sessão', 'Escolha o seu fone e monte a mix', 'Mix pessoal salva no aparelho'],
+      'Entrar como músico', () => this._showJoinScan());
     this._brandScreen([
       brandMark(),
-      el('header', { class: 'home-head' }, [el('h1', { class: 'home-h1' }, 'Quem é você?'), el('p', { class: 'home-sub' }, 'Escolha o seu acesso. Dá para trocar depois.')]),
+      el('header', { class: 'home-head' }, [el('h1', { class: 'home-h1' }, 'Como você quer usar o MixingTech?'), el('p', { class: 'home-sub' }, 'Dá para trocar depois, em Configurações.')]),
       opCard, monCard,
-      el('button', { class: 'brand-back', onclick: () => this._showConnect() }, [el('span', { class: 'bk', html: iconArrow() }), 'Voltar']),
-      el('div', { class: 'build-tag' }, APP_VERSION),
-    ], { tall: true });
-  }
-
-  _showBusPicker() {
-    this._reshow = () => this._showBusPicker();
-    const grid = el('div', { class: 'bus-grid' });
-    for (let b = 1; b <= 6; b++) {
-      const name = this.state.get(`/bus/${String(b).padStart(2, '0')}/config/name`, '');
-      grid.append(el('button', { class: 'bus-card', onclick: () => this._enter('monitor', b) }, [
-        el('div', { class: 'bc-num' }, String(b)),
-        el('div', { class: 'bc-lbl' }, name || `AUX ${b}`),
-      ]));
-    }
-    this._brandScreen([
-      brandMark(),
-      el('header', { class: 'home-head' }, [el('h1', { class: 'home-h1' }, 'Qual é o seu fone?'), el('p', { class: 'home-sub' }, 'Selecione o auxiliar que você usa (1 a 6).')]),
-      grid,
-      el('button', { class: 'brand-back', onclick: () => this._showRole() }, [el('span', { class: 'bk', html: iconArrow() }), 'Voltar']),
       el('div', { class: 'build-tag' }, APP_VERSION),
     ], { tall: true });
   }
@@ -448,7 +511,7 @@ class App {
     } else if (m.t === 'room.revoked') {
       this._myId = null; this._myFone = null; this._myMusician = null; this._myFoneAsMusician = false;
       this._toast('Seu acesso foi encerrado pelo operador.');
-      this._showConnect();
+      this._showRole();
     } else if (m.t === 'mix.saved') {
       this._toast(m.ok ? 'Sua mix foi salva.' : 'Não foi possível salvar.');
     } else if (m.t === 'mix.recalled') {
@@ -822,7 +885,7 @@ class App {
     scanning();
     this._probe(host, port, (ok) => { ok ? found() : empty(); });
     this._brandScreen([
-      el('div', { class: 'join-top' }, [el('button', { class: 'brand-back icon', 'aria-label': 'Voltar', html: iconArrow(), onclick: () => this._showConnect() }), el('div', { class: 'join-ttl' }, 'Monitor Pessoal')]),
+      el('div', { class: 'join-top' }, [el('button', { class: 'brand-back icon', 'aria-label': 'Voltar', html: iconArrow(), onclick: () => this._showRole() }), el('div', { class: 'join-ttl' }, 'Monitor Pessoal')]),
       el('header', { class: 'home-head' }, [el('h1', { class: 'home-h1' }, 'Em qual mesa você vai tocar?'), el('p', { class: 'home-sub' }, 'Mostramos as mesas deste Wi-Fi. Nas que você já usou, você entra direto no seu fone.')]),
       el('div', { class: 'join-sec-lbl' }, 'Neste Wi-Fi'),
       scan,
@@ -987,7 +1050,7 @@ class App {
     this._roomSend({ t: 'room.leave' });
     this._myId = null; this._myFone = null; this._myFoneAsMusician = false;
     this._takeView = false; this._joinView = false;
-    this._showConnect();
+    this._showRole();
   }
 
   /** Junta a mix atual do fone (volume+mute de cada canal + volume geral). */
