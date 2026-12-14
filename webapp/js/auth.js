@@ -48,7 +48,7 @@ export function hashPw(pw, salt) {
 }
 
 const KA = 'mt.op.account', KS = 'mt.op.session';
-// Login com Google/Apple passa pelo Supabase Auth (precisa de internet só nessa hora).
+// Login com Google passa pelo Supabase Auth (precisa de internet só nessa hora).
 export const OAUTH_BASE = 'https://lnbunuppttmcrqhxalpp.supabase.co';
 const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } };
 const set = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
@@ -75,12 +75,12 @@ export const Auth = {
     return ok;
   },
   logout() { set(KS, null); },
-  /** Abre o login do Google ou da Apple; a volta cai em finishOAuth(location.hash). */
+  /** Abre o login do Google; a volta cai em finishOAuth(location.hash). */
   startOAuth(provider) {
     const back = location.origin + location.pathname;
     location.assign(`${OAUTH_BASE}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(back)}`);
   },
-  /** Lê a volta do login social. null = não é volta de login; {error} = falhou; {ok} = entrou. */
+  /** Lê a volta do login do Google. null = não é volta de login; {error} = falhou; {ok} = entrou. */
   finishOAuth(hash) {
     const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
     if (q.get('error')) return { error: q.get('error_description') || q.get('error') };

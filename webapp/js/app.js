@@ -10,7 +10,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v38 · 2026-12-14';
+export const APP_VERSION = 'v39 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -101,7 +101,7 @@ class App {
     this._installEvent = null;
     this._status = { connected: false };
     this._listenInstall();
-    const back = Auth.finishOAuth(location.hash); // volta do login Google/Apple
+    const back = Auth.finishOAuth(location.hash); // volta do login Google
     if (!back) return this._loading('Carregando…', () => this._showRole(), 1500);
     history.replaceState(null, '', location.pathname + location.search);
     if (back.ok) return this._loading('Carregando sua conta…', () => this._showConnect(), 700);
@@ -154,11 +154,10 @@ class App {
       if (confirm('Sem internet não dá para mandar e-mail. Apagar a conta deste aparelho e criar outra?\nSuas cenas e mixes continuam salvas.')) { Auth.forget(); this._showLogin('create'); }
     });
     const social = (provider) => () => navigator.onLine === false
-      ? this._toast('Entrar com Apple ou Google precisa de internet. Use e-mail e senha.')
+      ? this._toast('Entrar com o Google precisa de internet. Use e-mail e senha.')
       : Auth.startOAuth(provider);
     const oauth = [
       el('div', { class: 'oauth-sep' }, 'ou'),
-      el('button', { class: 'oauth-btn apple', type: 'button', onclick: social('apple') }, [el('span', { html: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1ZM13.9 5c.7-.9 1.2-2.1 1.1-3.3-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.2 1.1.1 2.3-.6 3-1.5Z"/></svg>' }), 'Continuar com Apple']),
       el('button', { class: 'oauth-btn google', type: 'button', onclick: social('google') }, [el('span', { html: '<svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.6 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2-1.9 3.3-4.7 3.3-8.1Z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.3V7.1H2.1a11 11 0 0 0 0 9.9l3.7-2.8Z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4Z"/></svg>' }), 'Continuar com Google']),
     ];
     const swap = el('p', { class: 'login-swap' }, create
