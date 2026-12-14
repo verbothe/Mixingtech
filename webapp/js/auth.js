@@ -49,7 +49,7 @@ export function hashPw(pw, salt) {
 
 const KA = 'mt.op.account', KS = 'mt.op.session';
 // Login com Google passa pelo Supabase Auth (precisa de internet só nessa hora).
-export const OAUTH_BASE = 'https://lnbunuppttmcrqhxalpp.supabase.co';
+export const OAUTH_BASE = 'https://etbcvjcekcgcrabxmqkt.supabase.co';
 const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } };
 const set = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
 const norm = (e) => String(e || '').trim().toLowerCase();
