@@ -58,7 +58,7 @@ export class EqView {
 
   _resize() {
     const r = this.el.getBoundingClientRect();
-    this.W = Math.max(240, r.width); this.H = Math.max(160, r.height || 220);
+    this.W = Math.max(60, r.width); this.H = Math.max(60, r.height || 220); // segue a caixa (no celular ela é pequena)
     this.canvas.width = this.W * this.dpr; this.canvas.height = this.H * this.dpr;
     this.canvas.style.width = this.W + 'px'; this.canvas.style.height = this.H + 'px';
     this.draw();
