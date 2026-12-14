@@ -11,7 +11,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v48 · 2026-12-14';
+export const APP_VERSION = 'v49 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -56,7 +56,6 @@ const _stroke = (d, w) => `<svg viewBox="0 0 24 24" width="20" height="20" fill=
 const iconMoon = () => _stroke('M20.8 14a8.8 8.8 0 0 1-10.9-10.9A9 9 0 1 0 20.8 14Z');
 const iconSun = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/><circle cx="12" cy="12" r="4.4"/></svg>';
 const iconGlobe = () => _stroke('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z');
-const iconMusic = () => _stroke('M9 18V5l11-3v13M9 18a3 2 0 1 1-6 0 3 2 0 0 1 6 0Zm11-3a3 2 0 1 1-6 0 3 2 0 0 1 6 0ZM9 9l11-3');
 const iconPlay = () => _stroke('M8 5.7v12.6a.7.7 0 0 0 1.1.6l10-6.3a.7.7 0 0 0 0-1.2l-10-6.3a.7.7 0 0 0-1.1.6z');
 const iconArrow = () => _stroke('M5 12h14m-6-6 6 6-6 6');
 const iconHome = () => _stroke('M3 11.5 12 4l9 7.5M5 10v10h5v-6h4v6h5V10');
@@ -281,7 +280,6 @@ class App {
       navItem(true, iconHome(), 'Início', () => this._showConnect()),
       navItem(false, iconGlobe(), 'Mesas', () => this._showConnectIp()),
       navItem(false, iconHeadphone(), 'Monitor Pessoal', () => this._openRoom()),
-      navItem(false, iconMusic(), 'Sou músico', () => this._showJoinScan()),
       navItem(false, iconPlay(), 'Demonstração', () => this._start('offline', null)),
     ]);
     const themeBtn = el('button', { class: 'ops-item', onclick: () => this._toggleTheme() }, [el('span', { class: 'ops-ic', html: this._dark() ? iconSun() : iconMoon() }), el('span', { class: 'ops-lbl' }, this._dark() ? 'Tema claro' : 'Tema escuro')]);
@@ -319,13 +317,10 @@ class App {
     const cards = el('div', { class: 'op-cards' }, [
       bigCard('mon', iconHeadphone(), 'Monitor Pessoal', 'Cada músico no controle do próprio fone.', () => this._openRoom()),
       bigCard('demo', iconPlay(), 'Demonstração', 'Monte a mix sem a mesa. Cada modelo guarda onde você parou.', () => this._start('offline', null)),
-      // entrada do músico — visível no celular (no PC fica na barra lateral)
-      bigCard('mus mus-row', iconMusic(), 'Sou músico', 'Entrar em uma mesa com um código.', () => this._showJoinScan()),
     ]);
 
-    const footer = el('footer', { class: 'home-footer op-footer' }, [
-      el('span', { class: 'hf-ic', html: iconSliders() }),
-      el('div', { class: 'hf-txt' }, [el('div', { class: 'hf-name' }, 'MixingTech'), el('div', { class: 'hf-tag' }, [el('span', {}, 'Controle inteligente para sua igreja '), el('span', { class: 'hf-heart', html: iconHeart() })])]),
+    const footer = el('footer', { class: 'op-footer' }, [
+      el('b', {}, 'MixingTech'), el('span', {}, ' · Controle inteligente para sua igreja '), el('span', { class: 'hf-heart', html: iconHeart() }),
     ]);
 
     const body = el('main', { class: 'op-body' }, [mTop, head, findCard, allRow, cards, footer]);
