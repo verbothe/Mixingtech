@@ -1,0 +1,6 @@
+{
+  "appId": "app.mixingtech.monitor",
+  "appName": "MixingTech",
+  "webDir": "webapp",
+  "android": { "allowMixedContent": true }
+}

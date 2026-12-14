@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MixingTech</string>
+    <string name="title_activity_main">MixingTech</string>
+    <string name="package_name">app.mixingtech.monitor</string>
+    <string name="custom_url_scheme">app.mixingtech.monitor</string>
+</resources>

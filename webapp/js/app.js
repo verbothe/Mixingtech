@@ -1,6 +1,7 @@
 // app.js — ponto de entrada do PWA. Navegação no topo + telas fixas.
 
 import { makeSource } from './sources.js';
+import { installNative } from './native-bridge.js';
 import { MixerState } from './state.js';
 import { MixerView, ChannelDetail } from './ui-operator.js';
 import { MonitorView } from './ui-monitor.js';
@@ -15,7 +16,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v64 · 2026-12-14';
+export const APP_VERSION = 'v65 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -1389,7 +1390,8 @@ class App {
   _saveConn(c) { try { localStorage.setItem(LS_KEY, JSON.stringify(c)); } catch (_) {} }
 }
 
-if ('serviceWorker' in navigator) {
+const NATIVE = installNative(); // app Android: a ponte roda no próprio tablet
+if (!NATIVE && 'serviceWorker' in navigator) {
   // recarrega uma vez quando um service worker novo assume o controle
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {

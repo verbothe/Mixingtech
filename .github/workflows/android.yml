@@ -1,0 +1,42 @@
+name: APK Android
+
+# Gera o app Android (MixingTech.apk) e publica em Releases > "android":
+# https://github.com/verbothe/Mixingtech/releases/download/android/MixingTech.apk
+on:
+  push:
+    branches: [main]
+    paths: ['webapp/**', 'android/**', 'capacitor.config.json', 'package*.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npx cap sync android
+      - name: Compila
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon 2>&1 | tee ../build.log; exit ${PIPESTATUS[0]}
+      - name: Publica o APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk MixingTech.apk
+          gh release view android >/dev/null 2>&1 || gh release create android --title "App Android" --notes "Baixe MixingTech.apk no tablet e instale."
+          gh release upload android MixingTech.apk --clobber
+      - name: Publica o log se falhar
+        if: failure()
+        run: |
+          gh release view android-log >/dev/null 2>&1 || gh release create android-log --prerelease --title "Log do build Android" --notes "Diagnóstico"
+          gh release upload android-log build.log --clobber
