@@ -104,6 +104,12 @@ export class Fader {
   }
 }
 
+/** Escala do fader (10 … -∞) na MESMA lei do fader: o "0" fica na altura do 0 dB. */
+const FSCALE = [[1, '10'], [0.875, '5'], [0.75, '0'], [0.625, '-5'], [0.5, '-10'], [0.375, '-20'], [0.25, '-30'], [0.125, '-50'], [0, '-∞']];
+export function faderScale() {
+  return el('div', { class: 'fscale' }, FSCALE.map(([f, t]) => el('span', { class: f === 0.75 ? 'z' : '', style: { bottom: f * 100 + '%' } }, t)));
+}
+
 /** Medidor de nível em canvas, com retenção de pico. */
 export class Meter {
   constructor({ width = 8, height = 160, vertical = true } = {}) {

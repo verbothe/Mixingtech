@@ -1,7 +1,7 @@
 // ui-operator.js — Mixer (abas CH/AUX/FX/MASTER) e tela de canal
 // (INPUT/EQ/GATE/COMP/SENDS). Visual inspirado no AX Control. Tela estática.
 
-import { el, Fader, Meter, colorFor, clamp } from './widgets.js';
+import { el, Fader, Meter, colorFor, clamp, faderScale } from './widgets.js';
 import {
   fmtDb, fmtHz, fmtPan, fmtGain, fmtHpf,
   fmtGateThr, fmtGateRange, fmtAtk, fmtHold, fmtRel,
@@ -10,7 +10,7 @@ import {
   compThrDb, gateThrDb, gateRangeDb, linSet,
 } from './maps.js';
 import { EqView } from './eq-view.js';
-import { EQ_TYPES, isCutType } from './dsp.js';
+import { EQ_TYPES, isCutType, channelEqDb } from './dsp.js';
 import { CHANNELS, BUSES, FX, pad2 } from './model.js';
 import { CustomView } from './scenes.js';
 import { PRESETS, applyPreset } from './presets.js';
@@ -95,17 +95,51 @@ class Strip {
   _buildVertical(finKids) {
     this.clipEl = el('div', { class: 'vclip' }, [el('span', { class: 'ct' }, 'Clip'), el('span', { class: 'box' })]);
     // escala vertical (sem "Clip": o box acima já o representa)
-    const scale = el('div', { class: 'vscale' }, SCALE.slice(1).map((t) => el('span', {}, t)));
     const body = el('div', { class: 'vstrip-body' }, [
       el('div', { class: 'vstrip-fader' }, [this.fader.el]),
-      el('div', { class: 'vstrip-meter' }, [this.clipEl, el('div', { class: 'vmeter-row' }, [scale, this.meter.canvas])]),
+      faderScale(),
+      el('div', { class: 'vstrip-meter' }, [this.clipEl, el('div', { class: 'vmeter-row' }, [this.meter.canvas])]),
     ]);
+    // canal: mini gráficos de EQ, gate e comp acima do M/S (visão geral da mesa)
+    this.miniCv = this.kind === 'ch' ? el('canvas', { class: 'vstrip-mini' }) : null;
+    if (this.miniCv) requestAnimationFrame(() => this._drawMini());
     this.dbEl = el('div', { class: 'vstrip-db' });
     this.foot = el('div', { class: 'vstrip-foot' }, [el('div', { class: 'fin' }, finKids)]);
     this.el = el('div', { class: 'vstrip ' + this.kind + (this.pairLabel ? ' linked' : '') }, [
-      el('div', { class: 'vstrip-ms' }, [this.muteBtn, this.soloBtn]),
+      this.miniCv, el('div', { class: 'vstrip-ms' }, [this.muteBtn, this.soloBtn]),
       body, this.dbEl, this.foot,
     ]);
+  }
+
+  /** Mini gráficos: EQ em cima; gate e comp lado a lado embaixo. */
+  _drawMini() {
+    const cv = this.miniCv; if (!cv) return;
+    const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const s = this.state, p = this.prefix, eh = Math.round(H * 0.52), bh = H - eh - 2, hw = (W - 2) / 2;
+    c.fillStyle = '#070b11'; c.fillRect(0, 0, W, eh); c.fillRect(0, eh + 2, hw, bh); c.fillRect(hw + 2, eh + 2, hw, bh);
+    c.strokeStyle = 'rgba(120,135,155,.25)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, eh / 2); c.lineTo(W, eh / 2); c.stroke();
+    c.lineWidth = 1.3;
+    const ch = s.eqOf(p, 4, true);
+    c.strokeStyle = ch.eqOn || ch.hpOn ? '#eab308' : 'rgba(234,179,8,.35)'; c.beginPath();
+    for (let i = 0; i <= W; i += 1.5) {
+      const db = Math.max(-18, Math.min(18, channelEqDb(ch, 20 * Math.pow(1000, i / W))));
+      const y = eh / 2 - (db / 18) * (eh / 2 - 2); i ? c.lineTo(i, y) : c.moveTo(i, y);
+    }
+    c.stroke();
+    // curva entrada→saída numa caixa (x0..x0+w), faixa dB0..0
+    const box = (x0, dB0, pts, on, col) => {
+      const X = (db) => x0 + 1 + (hw - 2) * (db - dB0) / -dB0, Y = (db) => eh + 3 + (bh - 2) * (1 - (db - dB0) / -dB0);
+      c.strokeStyle = on ? col : 'rgba(148,163,184,.45)'; c.beginPath();
+      pts.forEach(([a, b], k) => (k ? c.lineTo(X(a), Y(b)) : c.moveTo(X(a), Y(b)))); c.stroke();
+    };
+    const thr = gateThrDb(s.get(`${p}/gate/thr`, 0.35)), fl = Math.max(-80, thr - gateRangeDb(s.get(`${p}/gate/range`, 0.6)));
+    box(0, -80, [[-80, fl], [thr, fl], [thr, thr], [0, 0]], !!s.get(`${p}/gate/on`, 0), '#35c94a');
+    const ct = compThrDb(s.get(`${p}/dyn/thr`, 0.5));
+    const r = RATIOS[Math.max(0, Math.min(RATIOS.length - 1, Math.round(s.get(`${p}/dyn/ratio`, 3))))] || 1;
+    box(hw + 2, -60, [[-60, -60], [ct, ct], [0, ct - ct / r]], !!s.get(`${p}/dyn/on`, 0), '#b79ef0');
   }
 
   _toggleMute() {
@@ -147,6 +181,7 @@ class Strip {
     this.muteBtn.classList.toggle('on', !on || mgMuted);
     this.muteBtn.classList.toggle('bymg', mgMuted && !!on); // mutado só pelo grupo
     this.el.classList.toggle('mg-muted', mgMuted);
+    if (this.miniCv) this._drawMini();
   }
   setActiveMutes(mask) { this.activeMutes = mask; this.update(); }
   setMeter(v) {
@@ -554,11 +589,13 @@ export class ChannelDetail {
 
     this.footMute = el('button', { class: 'msbtn mute', onclick: () => this._toggleMute() }, 'M');
     this.footSolo = el('button', { class: 'msbtn solo', onclick: () => this.footSolo.classList.toggle('on') }, 'S');
-    this.footFader = new Fader({ vertical: false, onInput: (v) => this.source.send(this._a('/mix/fader'), [{ f: v }]) });
+    this.footFader = new Fader({ vertical: true, onInput: (v) => { this.source.send(this._a('/mix/fader'), [{ f: v }]); this.footDb.textContent = fmtDb(v); } });
     this.footDb = el('div', { class: 'db' });
-    const foot = el('div', { class: 'dfoot' }, [this.footMute, this.footSolo, this.footFader.el, this.footDb]);
+    // volume na lateral direita (M/S em cima, fader com escala em dB embaixo)
+    const side = el('div', { class: 'dside' }, [this.footMute, this.footSolo, this.footDb,
+      el('div', { class: 'dside-f' }, [this.footFader.el, faderScale()])]);
 
-    this.el = el('div', { class: 'detail-screen' }, [head, this.tabsEl, this.bodyEl, foot]);
+    this.el = el('div', { class: 'detail-screen' }, [head, this.tabsEl, el('div', { class: 'dmain' }, [this.bodyEl, side])]);
     // ao girar o aparelho o corpo muda de largura: redesenha os gráficos
     if (typeof ResizeObserver !== 'undefined') {
       let raf = 0;
@@ -677,6 +714,7 @@ export class ChannelDetail {
     this.bodyEl.scrollTop = 0;
     this.bodyEl.classList.toggle('ov', t === 'geral');
     this._gateCv = null; this._compCv = null; // serão recriados pela aba que precisar
+    this.refs = []; // controles extras (grupos, insert) atualizados em refresh()
     // campos das abas antigas apontariam para elementos fora da tela
     for (const k of ['gainRow', 'eqOnSw', 'gateOnSw', 'compOnSw', 'sendRows', 'gThrs', 'gRng', 'cThrs', 'cRatio', 'freqRow', 'ovSw']) this[k] = null;
     const build = { geral: this._buildGeral, main: this._buildMain, input: this._buildInput, eq: this._buildEq, gate: this._buildGate, comp: this._buildComp, sends: this._buildSends }[t];
@@ -684,6 +722,26 @@ export class ChannelDetail {
     (Array.isArray(nodes) ? nodes : [nodes]).forEach((n) => this.bodyEl.append(n));
     this.refresh();
     requestAnimationFrame(() => { if (this._gateCv) this._drawGate(); if (this._compCv) this._drawComp(); });
+  }
+
+  /** Linha "MUTE 1 2 3 4" / "DCA 1 2 3 4": bitmask de pertencimento do canal. */
+  _grpRow(label, key) {
+    const addr = this._a(`/grp/${key}`);
+    const btns = [1, 2, 3, 4].map((n) => el('button', { class: 'grp-b', onclick: () => {
+      this.source.send(addr, [{ i: (this.state.get(addr, 0) | 0) ^ (1 << (n - 1)) }]); row.refresh();
+    } }, String(n)));
+    const row = el('div', { class: 'grp-row ' + key }, [el('span', { class: 'grp-l' }, label), ...btns]);
+    row.refresh = () => { const m = this.state.get(addr, 0) | 0; btns.forEach((b, i) => b.classList.toggle('on', !!(m & (1 << i)))); };
+    row.refresh(); this.refs.push(row);
+    return row;
+  }
+  /** Insert de efeito no canal: liga/desliga + qual FX (1..4). */
+  _insertRow() {
+    const on = sw('INSERT', () => !!this.state.get(this._a('/insert/on'), 0), (v) => this.source.send(this._a('/insert/on'), [{ i: v ? 1 : 0 }]));
+    const slot = seg([{ v: 0, t: 'Nenhum' }, { v: 1, t: 'FX1' }, { v: 2, t: 'FX2' }, { v: 3, t: 'FX3' }, { v: 4, t: 'FX4' }],
+      () => this.state.get(this._a('/insert/fxslot'), 0), (v) => this.source.send(this._a('/insert/fxslot'), [{ i: v }]), true);
+    this.refs.push(on, slot);
+    return el('div', { class: 'ins-row' }, [on, slot]);
   }
 
   // ---------------- GERAL (visão compacta, tudo do canal numa tela) ----------------
@@ -713,7 +771,7 @@ export class ChannelDetail {
     const sends = this._buildSends(); sends.className = 'ov-sends';
     sends.firstChild.remove(); // tira o título longo; a coluna já tem o seu
     return el('div', { class: 'ov-grid span2' }, [
-      col('ENTRADA', 'input', 'var(--cyan)', [this.gainRow, el('div', { class: 'ov-sw' }, [v48, ph, lk])]),
+      col('ENTRADA', 'input', 'var(--cyan)', [this.gainRow, el('div', { class: 'ov-sw' }, [v48, ph, lk]), this._grpRow('MUTE', 'mute'), this._grpRow('DCA', 'dca')]),
       col('GATE', 'gate', 'var(--green)', [el('div', { class: 'graph ov-g' }, [this._gateCv]), this.gThrs, this.gRng, el('div', { class: 'ov-sw' }, [gOn])]),
       col('EQ', 'eq', '#eab308', [el('div', { class: 'ov-eq' }, [this.eqView.el]), el('div', { class: 'ov-sw' }, [eqOn, lcOn])]),
       col('COMP', 'comp', 'var(--purple)', [el('div', { class: 'graph ov-g' }, [this._compCv]), this.cThrs, this.cRatio, el('div', { class: 'ov-sw' }, [cOn])]),
@@ -772,7 +830,11 @@ export class ChannelDetail {
       el('div', { class: 'seg' }, [this.linkSw]),
     ]);
     const right = el('div', { class: 'section' }, [
-      el('div', { class: 'lbl-top' }, 'NÍVEL DE ENTRADA'),
+      el('div', { class: 'lbl-top' }, 'GRUPOS'),
+      this._grpRow('MUTE', 'mute'), this._grpRow('DCA', 'dca'),
+      el('div', { class: 'lbl-top', style: { marginTop: '14px' } }, 'INSERT (EFEITO NO CANAL)'),
+      this._insertRow(),
+      el('div', { class: 'lbl-top', style: { marginTop: '14px' } }, 'NÍVEL DE ENTRADA'),
       el('div', { class: 'in-meter' }, [this.inMeter.canvas]),
     ]);
     return [left, right];
@@ -1132,7 +1194,8 @@ export class ChannelDetail {
     }
     const fader = this.state.get(this._a('/mix/fader'), 0.75);
     const on = this.state.get(this._a('/mix/on'), 1);
-    this.footFader.set(fader); this.footDb.textContent = fmtDb(fader) + ' dB';
+    this.footFader.set(fader); this.footDb.textContent = fmtDb(fader);
+    for (const r of this.refs || []) r.refresh();
     this.footMute.classList.toggle('on', !on);
 
     if (this.tab === 'geral' && this.ovSw) {

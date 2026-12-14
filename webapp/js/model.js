@@ -82,6 +82,8 @@ export function defaultState() {
     // Pertencimento a grupos (bitmask de 4 bits: bit0=1 .. bit3=4)
     set(`${ch}/grp/dca`, 'i', 0);   // em quais DCAs este canal está
     set(`${ch}/grp/mute`, 'i', 0);  // em quais Mute Groups este canal está
+    set(`${ch}/insert/on`, 'i', 0);     // insert de efeito no canal
+    set(`${ch}/insert/fxslot`, 'i', 0); // 0 = nenhum, 1..4 = FX1..FX4
   }
 
   // Buses (monitores)
