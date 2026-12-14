@@ -869,20 +869,6 @@ select.field{appearance:none;-webkit-appearance:none;background-image:none}
 .jl-sub{color:var(--h-muted);font-size:14px;max-width:360px;margin:7px auto 0;line-height:1.45}
 .btn.join-cancel{max-width:460px;margin:0 auto;width:100%}
 
-/* ===== Bloqueio de orientação por tela (só celular/tablet) =====
-   app e fones: em pé (retrato) · mesa: deitada (paisagem, qualquer lado) */
-.rl{position:fixed;inset:0;z-index:4000;display:none;flex-direction:column;
-  align-items:center;justify-content:center;gap:12px;text-align:center;
-  padding:max(40px,env(safe-area-inset-top)) 40px;background:var(--bg);color:var(--txt)}
-.rl-ic{font-size:56px;color:var(--cyan);line-height:1;animation:rl-spin 2.6s ease-in-out infinite}
-.rl-ttl{font-size:20px;font-weight:800;font-family:var(--font-display)}
-.rl-sub{font-size:14px;color:var(--muted);max-width:280px}
-@keyframes rl-spin{0%,55%{transform:rotate(0)}78%,100%{transform:rotate(-88deg)}}
-@media (pointer:coarse){
-  @media (orientation:landscape){ body:not(.want-landscape) .rl.want-portrait{display:flex} }
-  @media (orientation:portrait){ body.want-landscape .rl.want-land{display:flex} }
-}
-
 /* ===== Splash / carregamento (entrada do app) ===== */
 .splash{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
 .splash .brand{margin-bottom:10px}
@@ -983,3 +969,33 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 .type-opt{display:flex;align-items:center;gap:12px;padding:14px 12px;border-radius:12px;border:1px solid var(--line2);
   background:var(--panel);color:var(--txt);font-size:14px;font-weight:700}
 .type-opt.on{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan) inset}
+
+/* ===== Mesa compacta: funciona em pé e deitada ===== */
+/* em pé (celular): ~8 tiras na largura, M/S empilhados, textos menores sem vazar */
+@media (orientation:portrait) and (max-width:700px){
+  .vstrip{width:calc((100vw - 8px) / 8)}
+  .vstrip-ms{flex-direction:column;gap:3px;padding:4px 3px 2px}
+  .vstrip-ms .msbtn{height:22px;font-size:11px;padding:0;min-width:0}
+  .vstrip-body{gap:1px;padding:4px 1px}
+  .vstrip-fader,.vstrip-fader .fader.vertical{width:22px}
+  .vstrip-meter canvas{width:6px!important}
+  .vscale span{font-size:6px}
+  .vclip .box{width:10px}
+  .vstrip-db{font-size:9.5px;margin:0 2px 4px;padding:3px 0;white-space:nowrap;overflow:hidden}
+  .vstrip-foot{min-height:36px;padding:5px 2px}
+  .vstrip-foot .fin{width:100%;min-width:0}
+  .vstrip-foot .chx-type{font-size:8px}
+  .vstrip-foot .chx-name{font-size:10px;max-width:100%}
+}
+/* deitado com pouca altura: cabeçalho numa linha só, sem o título */
+@media (orientation:landscape) and (max-height:500px){
+  .mix-top{padding:4px 12px;gap:8px;flex-wrap:nowrap}
+  .mix-top .mt-title{display:none}
+  .mix-modes{margin-left:4px}
+  .mode-tab{padding:5px 9px;font-size:10.5px}
+  .mix-tab{padding:8px 8px 7px;font-size:12px}
+  .mt-ico{width:28px;height:28px}
+  .vstrip-ms{padding:5px 6px 3px}
+  .vstrip-ms .msbtn{height:24px}
+  .vstrip-foot{min-height:36px;padding:4px}
+}
