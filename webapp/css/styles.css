@@ -172,6 +172,20 @@ button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:n
 .bc-sub{font-size:11px;color:var(--muted,#9aa3b2);margin-top:2px}
 /* campo do código (músico digita) */
 .code-input{letter-spacing:2px;text-transform:uppercase;font-weight:700}
+/* --- cadastro de músicos (operador) --- */
+.room-tabs.three .room-tab{flex:1;min-width:0}
+.room-tabs.three .room-tab span:first-child{font-size:14px}
+.roster{display:flex;flex-direction:column;gap:12px}
+.fone-av.on{border-color:var(--accent,#39c);color:var(--accent,#39c)}
+select.field{appearance:none;-webkit-appearance:none;background-image:none}
+.code-val.big{font-size:34px;font-weight:800;letter-spacing:3px;margin:8px 0 16px;color:#fff}
+.rm-title{padding:10px 14px 6px;color:var(--muted,#9aa3b2);font-size:13px;font-weight:700}
+.rm-act.danger{color:#ff6b6b}
+.fonemix-acts{display:flex;gap:6px}
+.roster-hist{margin-top:8px;border-top:1px solid var(--line,#232833);padding-top:10px}
+.rh-lbl{color:var(--muted,#9aa3b2);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.rh-row{display:flex;gap:10px;font-size:13px;color:var(--muted,#9aa3b2);padding:3px 0}
+.rh-t{min-width:46px;color:var(--fg,#cfd6e2);font-variant-numeric:tabular-nums}
 
 /* menu de ajustes da sala (popover) */
 .room-menu-ov{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.3)}

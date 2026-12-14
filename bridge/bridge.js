@@ -76,12 +76,28 @@ class Bridge {
     this._pending = new Map();
     this.lastRx = 0;            // último pacote recebido da mesa
     this._connSeq = 0;          // ids de conexão para presença na sala
+    this._conns = new Map();    // connId -> conn (para avisar/expulsar)
+    this._operators = new Set();// conexões que são do operador (recebem o cadastro)
     // A SALA vive aqui: é o que faz o código funcionar entre os aparelhos.
     this.room = new RoomManager({
       file: ('roomFile' in opts) ? opts.roomFile : path.join(__dirname, 'room-state.json'),
       buses: busesForModel(this.model),
       onChange: (snap) => { if (this.wss) this.wss.broadcast(JSON.stringify({ t: 'room.state', room: snap })); },
+      onRoster: (snap) => this._broadcastRoster(snap),
     });
+  }
+
+  /** Cadastro só vai para os aparelhos do operador (nunca para os músicos). */
+  _broadcastRoster(snap) {
+    const str = JSON.stringify({ t: 'roster.state', roster: snap || this.room.rosterSnapshot() });
+    for (const conn of this._operators) { try { conn.send(str); } catch (_) {} }
+  }
+  /** Avisa e solta as conexões que foram revogadas/bloqueadas. */
+  _notifyKicked(kicked) {
+    for (const connId of kicked || []) {
+      const conn = this._conns.get(connId);
+      if (conn) { try { conn.send(JSON.stringify({ t: 'room.revoked' })); } catch (_) {} if (conn._musician) conn._musician = false; }
+    }
   }
 
   async start() {
@@ -237,53 +253,63 @@ class Bridge {
   _onWsConnection(conn) {
     conn._id = 'c' + (++this._connSeq); // identidade desta conexão, para a presença
     conn._musician = false;             // vira true quando entra na sala com código
+    this._conns.set(conn._id, conn);
     conn.on('message', (str) => {
       let m; try { m = JSON.parse(str); } catch (_) { return; }
+      const op = () => conn._role === 'operator'; // ações de cadastro só do operador
       switch (m.t) {
         // --- mesa ---
         case 'hello': this._renew(); this._sendOsc('/xinfo', []); conn.send(JSON.stringify(this._status())); return;
         case 'discover': this._discover(); this._sendOsc('/xinfo', []); return;
         case 'query': this._sendOsc(m.address, []); return;
         case 'osc': {
-          // músico só mexe no próprio fone, e só se a sala deixar
-          if (conn._musician && !this.room.canControl(conn._id, this._foneOf(m.address))) return;
+          // músico: cada comando é autorizado por BUS e por tipo (volume/mute)
+          if (conn._musician && !this.room.authorizeOsc(conn._id, m.address)) return;
           this._throttledSend(m.address, m.args || []);
           return;
         }
         // --- sala (operador) ---
-        case 'room.hello': conn._role = 'operator'; conn.send(JSON.stringify(this._roomState())); return;
+        case 'room.hello': conn._role = 'operator'; this._operators.add(conn); conn.send(JSON.stringify(this._roomState())); conn.send(JSON.stringify({ t: 'roster.state', roster: this.room.rosterSnapshot() })); return;
         case 'room.get': conn.send(JSON.stringify(this._roomState())); return;
-        case 'room.update': this.room.update(m.patch); return;
-        case 'room.newcode': this.room.newCode(); return;
-        case 'room.setcode': this.room.setCode(m.code); return;
-        case 'room.name': this.room.setName(m.fone, m.name); return;
-        case 'room.lock': this.room.lockFone(m.fone, m.locked); return;
-        case 'room.approve': this.room.approve(m.id); return;
-        case 'room.kick': this.room.kick(m.id); return;
+        case 'room.update': if (op()) this.room.update(m.patch); return;
+        case 'room.newcode': if (op()) this.room.newRoomCode(); return;
+        case 'room.setcode': if (op()) this.room.setCode(m.code); return;
+        case 'room.name': if (op()) this.room.setName(m.fone, m.name); return;
+        case 'room.lock': if (op()) this.room.lockFone(m.fone, m.locked); return;
+        case 'room.approve': if (op()) this.room.approve(m.id); return;
+        case 'room.kick': if (op()) this.room.kick(m.id); return;
+        // --- cadastro (operador) ---
+        case 'roster.list': if (op()) conn.send(JSON.stringify({ t: 'roster.state', roster: this.room.rosterSnapshot() })); return;
+        case 'roster.add': if (op()) { const r = this.room.addMusician(m.data || {}); conn.send(JSON.stringify({ t: 'roster.code', id: r.id, code: r.code, name: (m.data && m.data.name) || '' })); } return;
+        case 'roster.update': if (op()) this.room.updateMusician(m.id, m.patch || {}); return;
+        case 'roster.newcode': if (op()) { const r = this.room.renewCode(m.id); if (r.ok) conn.send(JSON.stringify({ t: 'roster.code', id: r.id, code: r.code, renew: true })); } return;
+        case 'roster.block': if (op()) this._notifyKicked(this.room.blockMusician(m.id, m.blocked).kicked); return;
+        case 'roster.remove': if (op()) this._notifyKicked(this.room.removeMusician(m.id).kicked); return;
+        case 'roster.revoke': if (op()) this._notifyKicked(this.room.revokeMusician(m.id).kicked); return;
         // --- sala (músico) ---
         case 'room.join': {
-          const r = this.room.join(conn._id, { code: m.code, name: m.name });
-          if (r.ok) { conn._musician = true; conn.send(JSON.stringify({ t: 'room.joined', member: r.member })); }
-          else conn.send(JSON.stringify({ t: 'room.denied', reason: r.reason }));
+          const r = this.room.join(conn._id, { code: m.code, name: m.name, device: m.device });
+          if (r.ok) { conn._musician = true; conn.send(JSON.stringify({ t: 'room.joined', member: r.member, musician: r.musician || null })); }
+          else conn.send(JSON.stringify({ t: 'room.denied', reason: r.reason, retryAfter: r.retryAfter }));
           return;
         }
         case 'room.take': conn.send(JSON.stringify(Object.assign({ t: 'room.take.result' }, this.room.take(conn._id, m.fone)))); return;
         case 'room.leave': this.room.leave(conn._id); conn._musician = false; return;
+        // --- mix pessoal (músico cadastrado) ---
+        case 'mix.save': { const r = this.room.savePreset(conn._id, m.entries || []); conn.send(JSON.stringify({ t: 'mix.saved', ok: r.ok, count: r.count, reason: r.reason })); return; }
+        case 'mix.recall': {
+          const p = this.room.getPreset(conn._id);
+          if (!p) { conn.send(JSON.stringify({ t: 'mix.recalled', ok: false })); return; }
+          for (const e of p.entries) if (this.room.authorizeOsc(conn._id, e.address)) this._throttledSend(e.address, e.args || []);
+          conn.send(JSON.stringify({ t: 'mix.recalled', ok: true, count: p.entries.length }));
+          return;
+        }
       }
     });
-    conn.on('close', () => { this.room.leave(conn._id); }); // some da sala e solta o fone
+    conn.on('close', () => { this._conns.delete(conn._id); this._operators.delete(conn); this.room.leave(conn._id); }); // some da sala e solta o fone
     // ao conectar, manda status e tenta garantir assinatura
     conn.send(JSON.stringify(this._status()));
     this._renew();
-  }
-
-  /** Qual fone (via aux) um endereço OSC controla; null se não for de fone. */
-  _foneOf(address) {
-    let mm = /^\/bus\/(\d+)\//.exec(address || '');
-    if (mm) return parseInt(mm[1], 10);
-    mm = /^\/ch\/\d+\/mix\/(\d+)\/level/.exec(address || '');
-    if (mm) return parseInt(mm[1], 10);
-    return null;
   }
 
   _roomState() { return { t: 'room.state', room: this.room.snapshot() }; }

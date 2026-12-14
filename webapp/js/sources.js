@@ -82,7 +82,7 @@ export class LiveSource extends Emitter {
       else if (m.t === 'meters') this.emit('meters', { values: m.values, address: m.address });
       else if (m.t === 'rta') this.emit('rta', { values: m.values, freqs: m.freqs });
       else if (m.t === 'status') this.emit('status', m);
-      else if (m.t && m.t.indexOf('room') === 0) this.emit('room', m);
+      else if (m.t && (m.t.indexOf('room') === 0 || m.t.indexOf('roster') === 0 || m.t.indexOf('mix.') === 0)) this.emit('room', m);
     };
     this.ws.onclose = () => { this.emit('status', { connected: false }); this._scheduleReconnect(); };
     this.ws.onerror = () => { try { this.ws.close(); } catch (_) {} };

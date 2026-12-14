@@ -6,9 +6,10 @@ import { MixerView, ChannelDetail } from './ui-operator.js';
 import { MonitorView } from './ui-monitor.js';
 import { Scenes } from './scenes.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
+import { CHANNELS, pad2 } from './model.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v27 · 2026-12-13';
+export const APP_VERSION = 'v28 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -324,16 +325,36 @@ class App {
       else if (this._joinView) this._showJoin();
       else if (this._takeView) this._showTakeFone();
       else if (this._myFone != null) this._syncFoneLock();
+    } else if (m.t === 'roster.state') {
+      this._roster = m.roster;
+      if (this._inRoom && this._roomTab === 'cadastro') this._showRoom();
+    } else if (m.t === 'roster.code') {
+      // o código em texto chega UMA vez: mostra para o operador copiar
+      this._showGeneratedCode(m.name || '', m.code, !!m.renew);
     } else if (m.t === 'room.joined') {
       this._joinView = false; this._myId = m.member.id;
+      this._myMusician = m.musician || null; // cadastrado? (fone fixo + salvar mix)
       if (m.member.fone != null) { this._myFone = m.member.fone; this._showFoneMix(m.member.fone, true); }
       else this._showTakeFone();
     } else if (m.t === 'room.denied') {
-      this._toast(m.reason === 'paused' ? 'A sala está pausada. Fale com o operador.' : 'Código não confere. Confira com o operador.');
+      const msg = { paused: 'A sala está pausada. Fale com o operador.',
+        blocked: 'Seu acesso está bloqueado. Fale com o operador.',
+        expired: 'Seu código venceu. Peça um novo ao operador.',
+        locked: `Muitas tentativas. Tente de novo em ${m.retryAfter || 30}s.` }[m.reason]
+        || 'Código não confere. Confira com o operador.';
+      this._toast(msg);
       if (this._joinView) this._showJoin();
     } else if (m.t === 'room.take.result') {
-      if (!m.ok) this._toast(m.reason === 'taken' ? 'Esse fone já foi pego.' : 'Não consegui pegar esse fone.');
+      if (!m.ok) this._toast(m.reason === 'taken' ? 'Esse fone já foi pego.' : (m.reason === 'fixed' ? 'Seu fone é fixo pelo operador.' : 'Não consegui pegar esse fone.'));
       else { this._myFone = m.fone; this._showFoneMix(m.fone, true); }
+    } else if (m.t === 'room.revoked') {
+      this._myId = null; this._myFone = null; this._myMusician = null; this._myFoneAsMusician = false;
+      this._toast('Seu acesso foi encerrado pelo operador.');
+      this._showConnect();
+    } else if (m.t === 'mix.saved') {
+      this._toast(m.ok ? 'Sua mix foi salva.' : 'Não foi possível salvar.');
+    } else if (m.t === 'mix.recalled') {
+      this._toast(m.ok ? 'Sua mix foi recuperada.' : 'Você ainda não tem uma mix salva.');
     }
   }
 
@@ -421,9 +442,11 @@ class App {
       b.addEventListener('click', () => { this._roomTab = key; this._showRoom(); });
       return b;
     };
-    const tabs = el('div', { class: 'room-tabs' }, [
+    const nMus = (this._roster && this._roster.musicians) ? this._roster.musicians.length : 0;
+    const tabs = el('div', { class: 'room-tabs three' }, [
       tabBtn('fones', 'Fones', `${occupied}/${r.buses}`),
-      tabBtn('membros', 'Membros', r.members.length),
+      tabBtn('membros', 'Ao vivo', r.members.length),
+      tabBtn('cadastro', 'Cadastro', nMus),
     ]);
 
     // código — é ISTO que o músico digita no aparelho dele
@@ -445,12 +468,19 @@ class App {
       el('span', {}, 'Deixe este aparelho aberto e conectado à mesa enquanto a galera toca. Cada um controla só o próprio fone.'),
     ]);
 
-    const body = tab === 'membros' ? this._roomMembros(r) : this._roomFones(r);
     const back = el('button', { class: 'linkbtn', onclick: () => { this._teardownRoom(); this._showConnect(); } }, '‹ Voltar');
 
+    let kids;
+    if (tab === 'cadastro') {
+      // Cadastro: códigos individuais por músico (o jeito “de verdade”)
+      kids = [header, tabs, this._rosterBody(), back];
+    } else {
+      const body = tab === 'membros' ? this._roomMembros(r) : this._roomFones(r);
+      kids = [header, tabs, codeCard, stateCard, info, body, back];
+    }
     const screen = el('div', { class: 'screen room' }, [
       el('div', { class: 'cx-top' }, [axLogo(), el('span', { class: 'sp' }), el('div', { class: 'cx-badge' }, demo ? 'Demo' : 'Local')]),
-      header, tabs, codeCard, stateCard, info, body, back,
+      ...kids,
     ]);
     this.root.innerHTML = ''; this.root.append(screen);
   }
@@ -516,6 +546,136 @@ class App {
     return list;
   }
 
+  /* ---------- OPERADOR: cadastro de músicos (códigos individuais) ---------- */
+  _rosterSend(obj) { if (this.source && this.source.sendRoom) this.source.sendRoom(obj); }
+
+  _rosterBody() {
+    const ro = this._roster || { musicians: [], history: [], buses: this._roomBuses() };
+    const wrap = el('div', { class: 'roster' });
+
+    const add = el('button', { class: 'btn primary', onclick: () => this._addMusicianSheet() }, '+ Adicionar músico');
+    wrap.append(add);
+    wrap.append(el('div', { class: 'room-info' }, [
+      el('span', { class: 'ri-ic', html: iconLock() }),
+      el('span', {}, 'Cada músico tem um código próprio, com um fone fixo. O código só aparece uma vez — copie e passe para ele.'),
+    ]));
+
+    if (!ro.musicians.length) {
+      wrap.append(el('div', { class: 'room-empty' }, [
+        el('div', { class: 'ic-badge', html: iconHeadphone() }),
+        el('b', {}, 'Nenhum músico cadastrado'),
+        el('span', {}, 'Adicione os músicos da banda e gere um código para cada um.'),
+      ]));
+      return wrap;
+    }
+
+    const list = el('div', { class: 'fone-list' });
+    for (const m of ro.musicians) {
+      const busTxt = m.bus ? `AUX ${m.bus}` : 'sem fone';
+      const st = m.status === 'blocked' ? 'Bloqueado' : (m.online ? 'No ar' : 'Offline');
+      const menu = el('button', { class: 'fone-lock', html: iconSliders(), 'aria-label': 'Ações' });
+      menu.addEventListener('click', (e) => { e.stopPropagation(); this._musicianMenu(m); });
+      list.append(el('div', { class: 'fone-row' + (m.status === 'blocked' ? ' locked' : '') }, [
+        el('div', { class: 'fone-av' + (m.online ? ' on' : ''), html: iconHeadphone() }),
+        el('div', { class: 'fone-txt' }, [
+          el('div', { class: 'fone-line' }, [
+            el('span', { class: 'aux-badge' }, [el('span', { class: 'ab-dot' }), busTxt]),
+            el('span', { class: 'fone-name' }, m.name + (m.instrument ? ` · ${m.instrument}` : '')),
+          ]),
+          el('span', { class: 'fone-status' }, st),
+        ]),
+        menu,
+      ]));
+    }
+    wrap.append(list);
+
+    if (ro.history && ro.history.length) {
+      const hist = el('div', { class: 'roster-hist' }, [el('div', { class: 'rh-lbl' }, 'Histórico de acesso')]);
+      for (const h of ro.history.slice(0, 12)) {
+        const when = new Date(h.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const ev = { create: 'cadastrado', join: 'entrou', renew: 'código novo', block: 'bloqueado', unblock: 'liberado', remove: 'removido', revoke: 'sessão encerrada', update: 'editado' }[h.event] || h.event;
+        hist.append(el('div', { class: 'rh-row' }, [el('span', { class: 'rh-t' }, when), el('span', {}, `${h.name || '—'} · ${ev}`)]));
+      }
+      wrap.append(hist);
+    }
+    return wrap;
+  }
+
+  _addMusicianSheet() {
+    const buses = this._roomBuses();
+    const name = el('input', { class: 'field', type: 'text', placeholder: 'Nome (ex.: Ana)', maxlength: '40' });
+    const instr = el('input', { class: 'field', type: 'text', placeholder: 'Instrumento/função (ex.: Voz)', maxlength: '40' });
+    const busSel = el('select', { class: 'field' });
+    for (let b = 1; b <= buses; b++) busSel.append(el('option', { value: String(b) }, `AUX ${b}`));
+    const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    const save = el('button', { class: 'btn primary', onclick: () => {
+      const nm = name.value.trim(); if (!nm) { this._toast('Dê um nome ao músico.'); return; }
+      this._rosterSend({ t: 'roster.add', data: { name: nm, instrument: instr.value.trim(), bus: parseInt(busSel.value, 10) } });
+      close();
+    } }, 'Gerar código');
+    const sheet = el('div', { class: 'cv-sheet' }, [
+      el('div', { class: 'cv-head' }, [el('b', {}, 'Novo músico'), el('button', { class: 'cv-x', onclick: close }, '✕')]),
+      el('div', { class: 'cv-sub' }, 'O código individual aparece na tela seguinte — copie e entregue a ele.'),
+      el('div', { style: { padding: '0 16px 16px' } }, [
+        el('label', {}, ['Nome', name]), el('label', {}, ['Instrumento', instr]), el('label', {}, ['Fone (BUS)', busSel]), save,
+      ]),
+    ]);
+    const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
+    document.body.append(ov);
+  }
+
+  _musicianMenu(m) {
+    const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    const act = (label, fn, cls) => { const b = el('button', { class: 'rm-act' + (cls ? ' ' + cls : '') }, [el('span', {}, label)]); b.addEventListener('click', () => { close(); fn(); }); return b; };
+    const menu = el('div', { class: 'room-menu' }, [
+      el('div', { class: 'rm-title' }, m.name + (m.instrument ? ` · ${m.instrument}` : '')),
+      act('Gerar código novo', () => this._rosterSend({ t: 'roster.newcode', id: m.id })),
+      act('Editar (nome, fone)', () => this._editMusicianSheet(m)),
+      el('div', { class: 'rm-sep' }),
+      m.online ? act('Encerrar sessão', () => this._rosterSend({ t: 'roster.revoke', id: m.id })) : null,
+      act(m.status === 'blocked' ? 'Desbloquear' : 'Bloquear acesso', () => this._rosterSend({ t: 'roster.block', id: m.id, blocked: m.status !== 'blocked' })),
+      el('div', { class: 'rm-sep' }),
+      act('Remover do cadastro', () => this._rosterSend({ t: 'roster.remove', id: m.id }), 'danger'),
+    ].filter(Boolean));
+    const ov = el('div', { class: 'room-menu-ov', onclick: (e) => { if (e.target === ov) close(); } }, [menu]);
+    document.body.append(ov);
+  }
+
+  _editMusicianSheet(m) {
+    const buses = this._roomBuses();
+    const name = el('input', { class: 'field', type: 'text', value: m.name, maxlength: '40' });
+    const instr = el('input', { class: 'field', type: 'text', value: m.instrument || '', maxlength: '40' });
+    const busSel = el('select', { class: 'field' });
+    for (let b = 1; b <= buses; b++) busSel.append(el('option', { value: String(b), selected: m.bus === b }, `AUX ${b}`));
+    const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    const save = el('button', { class: 'btn primary', onclick: () => {
+      this._rosterSend({ t: 'roster.update', id: m.id, patch: { name: name.value.trim(), instrument: instr.value.trim(), bus: parseInt(busSel.value, 10) } });
+      close();
+    } }, 'Salvar');
+    const sheet = el('div', { class: 'cv-sheet' }, [
+      el('div', { class: 'cv-head' }, [el('b', {}, 'Editar músico'), el('button', { class: 'cv-x', onclick: close }, '✕')]),
+      el('div', { style: { padding: '0 16px 16px' } }, [el('label', {}, ['Nome', name]), el('label', {}, ['Instrumento', instr]), el('label', {}, ['Fone (BUS)', busSel]), save]),
+    ]);
+    const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
+    document.body.append(ov);
+  }
+
+  /** Mostra o código individual recém-gerado (só aparece uma vez). */
+  _showGeneratedCode(name, code, renew) {
+    const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    const copyBtn = el('button', { class: 'btn primary', onclick: () => this._copy(code) }, 'Copiar código');
+    const sheet = el('div', { class: 'cv-sheet' }, [
+      el('div', { class: 'cv-head' }, [el('b', {}, renew ? 'Código novo' : 'Código criado'), el('button', { class: 'cv-x', onclick: close }, '✕')]),
+      el('div', { class: 'cv-sub' }, `${name ? name + ' — ' : ''}entregue este código. Ele só aparece agora.`),
+      el('div', { style: { padding: '0 16px 16px', textAlign: 'center' } }, [
+        el('div', { class: 'code-val big' }, code),
+        copyBtn,
+      ]),
+    ]);
+    const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
+    document.body.append(ov);
+  }
+
   /* ---------- MÚSICO: entrar com o código ---------- */
   _showJoin() {
     this._joinView = true; this._inRoom = false; this._takeView = false;
@@ -531,10 +691,10 @@ class App {
     const screen = el('div', { class: 'screen connect' }, [
       el('div', { class: 'cx-top' }, [axLogo(), el('span', { class: 'sp' }), el('div', { class: 'cx-badge' }, 'Músico')]),
       el('div', { class: 'hello' }, 'Entrar com código'),
-      el('div', { class: 'hello-sub' }, 'Peça o código ao operador (aparece no aparelho dele) e digite aqui.'),
+      el('div', { class: 'hello-sub' }, 'Peça o código ao operador e digite aqui. Você cai direto no seu fone — sem conta, sem senha.'),
       el('div', { class: 'card' }, [
-        el('label', {}, ['Código da sala', code]),
-        el('label', {}, ['Seu nome', name]),
+        el('label', {}, ['Seu código', code]),
+        el('label', {}, ['Seu nome (opcional)', name]),
         enter,
       ]),
       el('button', { class: 'linkbtn', onclick: () => { this._joinView = false; this._showConnect(); } }, '‹ Voltar'),
@@ -590,7 +750,14 @@ class App {
     this.view = 'monitor';
     const back = el('button', { class: 'topnav-item', title: 'Voltar', onclick: () => { if (asMusician) this._leaveRoom(); else this._showRoom(); } }, '‹');
     const title = el('div', { class: 'fonemix-title' }, `Fone ${n} · AUX ${n}`);
-    const topbar = el('div', { class: 'topbar' }, [back, title, el('span', { class: 'sp' })]);
+    // músico cadastrado pode salvar/recuperar a própria mix
+    let right = el('span', { class: 'sp' });
+    if (asMusician && this._myMusician) {
+      const saveB = el('button', { class: 'topnav-item', title: 'Salvar minha mix', html: iconCopy(), onclick: () => this._saveMix(n) });
+      const recB = el('button', { class: 'topnav-item', title: 'Recuperar minha mix', html: iconRefresh(), onclick: () => this._roomSend({ t: 'mix.recall' }) });
+      right = el('div', { class: 'fonemix-acts' }, [saveB, recB]);
+    }
+    const topbar = el('div', { class: 'topbar' }, [back, title, right]);
     this._foneBanner = el('div', { class: 'fone-banner', style: { display: 'none' } }, 'Travado pelo operador');
     const mainCol = el('div', { class: 'main-col' }, [topbar, this._foneBanner, el('div', { class: 'view-host' }, [this.monitor.el])]);
     this.root.innerHTML = '';
@@ -615,6 +782,19 @@ class App {
     this._takeView = false; this._joinView = false;
     this._showConnect();
   }
+
+  /** Junta a mix atual do fone (volume+mute de cada canal + volume geral). */
+  _collectMix(bus) {
+    const b = pad2(bus);
+    const e = [{ address: `/bus/${b}/mix/fader`, args: [{ f: this.state.get(`/bus/${b}/mix/fader`, 0.75) }] }];
+    for (let c = 1; c <= CHANNELS; c++) {
+      const p = pad2(c);
+      e.push({ address: `/ch/${p}/mix/${b}/level`, args: [{ f: this.state.get(`/ch/${p}/mix/${b}/level`, 0.4) }] });
+      e.push({ address: `/ch/${p}/mix/${b}/on`, args: [{ i: this.state.get(`/ch/${p}/mix/${b}/on`, 1) }] });
+    }
+    return e;
+  }
+  _saveMix(bus) { this._roomSend({ t: 'mix.save', entries: this._collectMix(bus) }); }
 
   /** Sai da sala do operador sem derrubar nada da mesa. */
   _teardownRoom() { this._inRoom = false; }

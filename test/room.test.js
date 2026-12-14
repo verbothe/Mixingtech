@@ -67,6 +67,84 @@ test('busesForModel: XR18=6, XR16/XR12=4', () => {
   assert.equal(busesForModel(null), 6);
 });
 
+// ---------- cadastro individual ----------
+test('Cadastro: código individual, bus fixo e hash (nunca em texto)', () => {
+  const room = new RoomManager({ file: null, buses: 6 });
+  const { id, code } = room.addMusician({ name: 'Ana', instrument: 'Voz', bus: 3 });
+  assert.match(code, /^[A-Z2-9]{3}-[A-Z2-9]{3}$/, 'código individual K7M-4QP');
+
+  // o cadastro guardado NÃO contém o código em texto, só hash+sal
+  const stored = room.settings.musicians[id];
+  assert.ok(stored.codeHash && stored.salt);
+  assert.ok(!JSON.stringify(stored).includes(code), 'código não fica em texto');
+  // a fotografia do cadastro (para o operador) não expõe hash nem código
+  const snap = room.rosterSnapshot();
+  assert.ok(!JSON.stringify(snap).includes(code));
+  assert.ok(!JSON.stringify(snap).includes(stored.codeHash));
+
+  // entra com o código individual -> cai no bus fixo (3), já aprovado e fixo
+  const r = room.join('c1', { code });
+  assert.equal(r.ok, true);
+  assert.equal(r.member.fone, 3);
+  assert.equal(r.member.fixed, true);
+  assert.equal(r.musician.name, 'Ana');
+
+  // músico cadastrado NÃO troca de fone
+  assert.equal(room.take('c1', 5).ok, false);
+
+  // operador vê online no cadastro
+  assert.equal(room.rosterSnapshot().musicians[0].online, true);
+});
+
+test('Cadastro: bloquear e expirar negam a entrada', () => {
+  const room = new RoomManager({ file: null, buses: 6 });
+  const a = room.addMusician({ name: 'A', bus: 1 });
+  room.blockMusician(a.id, true);
+  assert.deepEqual(room.join('c1', { code: a.code }), { ok: false, reason: 'blocked' });
+  room.blockMusician(a.id, false);
+  assert.equal(room.join('c1', { code: a.code }).ok, true);
+
+  const b = room.addMusician({ name: 'B', bus: 2, expiresAt: Date.now() - 1000 });
+  assert.deepEqual(room.join('c2', { code: b.code }), { ok: false, reason: 'expired' });
+});
+
+test('Segurança: força bruta trava após tentativas', () => {
+  const room = new RoomManager({ file: null, buses: 6 });
+  for (let i = 0; i < 4; i++) assert.equal(room.join('cX', { code: 'AAA-AAA' }).reason, 'code');
+  const r = room.join('cX', { code: 'AAA-AAA' }); // 5ª -> trava
+  assert.equal(r.reason, 'locked');
+  assert.ok(r.retryAfter > 0);
+});
+
+test('OSC: autoriza só volume/mute do próprio BUS', () => {
+  const room = new RoomManager({ file: null, buses: 6 });
+  const a = room.addMusician({ name: 'A', bus: 3 });
+  room.join('c1', { code: a.code });
+  assert.equal(room.authorizeOsc('c1', '/bus/03/mix/fader'), true, 'volume do próprio retorno');
+  assert.equal(room.authorizeOsc('c1', '/ch/05/mix/03/level'), true, 'canal no mix dele');
+  assert.equal(room.authorizeOsc('c1', '/ch/05/mix/03/on'), true, 'mute de canal no mix dele');
+  assert.equal(room.authorizeOsc('c1', '/bus/02/mix/fader'), false, 'outro BUS: não');
+  assert.equal(room.authorizeOsc('c1', '/lr/mix/fader'), false, 'Main L/R: não');
+  assert.equal(room.authorizeOsc('c1', '/ch/05/config/name'), false, 'config: não');
+  room.update({ paused: true });
+  assert.equal(room.authorizeOsc('c1', '/bus/03/mix/fader'), false, 'pausado: nada');
+});
+
+test('Mix pessoal: salva só o autorizado e recupera', () => {
+  const room = new RoomManager({ file: null, buses: 6 });
+  const a = room.addMusician({ name: 'A', bus: 3 });
+  room.join('c1', { code: a.code });
+  const r = room.savePreset('c1', [
+    { address: '/bus/03/mix/fader', args: [{ f: 0.7 }] },
+    { address: '/ch/01/mix/03/level', args: [{ f: 0.5 }] },
+    { address: '/lr/mix/fader', args: [{ f: 1 }] }, // proibido -> descartado
+  ]);
+  assert.equal(r.ok, true);
+  assert.equal(r.count, 2, 'só os 2 autorizados são guardados');
+  const p = room.getPreset('c1');
+  assert.equal(p.entries.length, 2);
+});
+
 // ---------- ponta a ponta ----------
 const HTTP_PORT = 18097;
 function waitMsg(ws, predicate, timeout = 1500) {
