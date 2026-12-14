@@ -15,7 +15,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v61 · 2026-12-14';
+export const APP_VERSION = 'v62 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -307,8 +307,7 @@ class App {
     ]);
 
     // topo só no celular (marca + tema)
-    const livePill = el('span', { class: 'live-pill', style: { display: 'none' } }, [el('i'), 'AO VIVO']);
-    const mTop = el('div', { class: 'op-mtop' }, [brandMark(), el('div', { class: 'opm-acts' }, [livePill,
+    const mTop = el('div', { class: 'op-mtop' }, [brandMark(), el('div', { class: 'opm-acts' }, [
       el('button', { class: 'home-toggle', 'aria-label': 'Alternar tema', html: this._dark() ? iconSun() : iconMoon(), onclick: () => this._toggleTheme() }),
       el('button', { class: 'home-toggle', 'aria-label': 'Configurações', html: iconSliders(), onclick: () => this._settingsSheet() }),
     ])]);
@@ -333,31 +332,28 @@ class App {
     ]);
 
     // CRONOGRAMA DO CULTO (VerboService) — só aparece quando há culto hoje/próximo
-    const cron = el('div', { class: 'hm-card cron', style: { display: 'none' } });
+    const cron = el('button', { class: 'hm-card cron', style: { display: 'none' }, 'aria-label': 'Acompanhar o culto' });
     let cronData = cachedCronograma();
     const drawCron = () => {
       if (!cron.isConnected && cron._t) { clearInterval(cron._t); clearInterval(cron._f); return; }
       const v = cronView(cronData, Date.now());
-      cron.style.display = v ? '' : 'none'; livePill.style.display = v && v.aoVivo ? '' : 'none';
+      cron.style.display = v ? '' : 'none';
       if (!v) return;
-      const a = v.atual;
+      const neg = v.atual && v.restante < 0;
       cron.replaceChildren(
-        el('div', { class: 'cr-head' }, [el('span', { class: 'cr-ttl' }, 'CRONOGRAMA DO CULTO'), v.aoVivo ? el('span', { class: 'live-pill sm' }, [el('i'), 'AO VIVO']) : null, el('button', { class: 'cr-link', onclick: () => this._cronSheet(cronData) }, 'Ver cronograma ›')]),
-        el('div', { class: 'cr-body' }, [
-          el('div', { class: 'cr-now' }, [
-            el('div', { class: 'cr-row' }, [
-              el('span', { class: 'cr-ic', html: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>' }),
-              el('div', { class: 'cr-tx' }, [el('small', {}, a ? 'ATUAL' : v.nome.toUpperCase()), el('b', {}, a ? a.nome : v.quando)]),
-            ]),
-            a ? el('div', { class: 'cr-time' + (a.restante < 0 ? ' over' : '') }, [
-              el('span', {}, mmss(a.decorrido)), el('span', { class: 'cr-bar' }, [el('i', { style: { width: (a.frac * 100).toFixed(1) + '%' } })]), el('span', {}, mmss(-a.restante)),
-            ]) : el('div', { class: 'cr-wait' }, 'Ainda não começou'),
-          ]),
-          v.proximo ? el('div', { class: 'cr-next' }, [el('small', {}, 'PRÓXIMO'), el('b', {}, v.proximo.nome), el('span', {}, v.proximo.hora)]) : null,
+        el('span', { class: 'cr-lb' }, v.atual ? 'AGORA' : 'PRÓXIMO CULTO'),
+        el('p', { class: 'cr-cur' }, v.atual || v.nome),
+        el('div', { class: 'cr-cd' + (neg ? ' neg' : '') }, v.atual ? mmss(v.restante) : v.quando),
+        v.seguir ? el('p', { class: 'cr-nxt' }, 'A seguir: ' + v.seguir) : null,
+        el('div', { class: 'cr-prv' }, [
+          el('span', {}, 'Término previsto ' + v.termino),
+          v.preve ? el('b', { class: v.delta > 0 ? 'at' : v.delta < 0 ? 'ad' : '' }, 'Agora prevê ' + v.preve) : null,
         ]),
+        el('p', { class: 'cr-tot' }, 'Somente visualização. Toque para acompanhar o culto.'),
       );
     };
-    const pull = () => fetchCronograma().then((d) => { cronData = d; drawCron(); });
+    cron.addEventListener('click', () => this._cronSheet(cronData));
+    const pull = () => fetchCronograma().then((d) => { cronData = this._cronData = d; drawCron(); });
     drawCron(); pull();
     cron._t = setInterval(drawCron, 1000); cron._f = setInterval(pull, 20000);
 
@@ -384,19 +380,39 @@ class App {
     this._titleEl = head.querySelector('.opw-h1');
   }
 
-  /** Programação completa do culto (VerboService), com horários e o item atual. */
+  /** Acompanhamento do culto (VerboService, só visualização): agora + programação;
+      tocar num item mostra as observações. */
   _cronSheet(data) {
-    const v = cronView(data, Date.now()); if (!v) return;
+    const open = new Set();
+    const head = el('div'), list = el('ul', { class: 'cr-list' });
+    const draw = () => {
+      const v = cronView(this._cronData || data, Date.now()); if (!v) return; // segue atualizando com a busca da tela inicial
+      const neg = v.atual && v.restante < 0;
+      head.replaceChildren(
+        el('div', { class: 'cv-head' }, [el('b', {}, v.nome), el('button', { class: 'cv-x', 'aria-label': 'Fechar', onclick: close }, '✕')]),
+        el('div', { class: 'cv-sub' }, `${v.quando} · do VerboService`),
+        el('section', { class: 'hm-card cron flat' }, [
+          el('span', { class: 'cr-lb' }, v.atual ? 'AGORA' : 'AINDA NÃO COMEÇOU'),
+          el('p', { class: 'cr-cur' }, v.atual || v.nome),
+          el('div', { class: 'cr-cd' + (neg ? ' neg' : '') }, v.atual ? mmss(v.restante) : v.quando),
+          v.seguir ? el('p', { class: 'cr-nxt' }, 'A seguir: ' + v.seguir) : null,
+          el('div', { class: 'cr-prv' }, [el('span', {}, 'Término previsto ' + v.termino), v.preve ? el('b', { class: v.delta > 0 ? 'at' : v.delta < 0 ? 'ad' : '' }, 'Agora prevê ' + v.preve) : null]),
+          el('p', { class: 'cr-tot' }, 'Somente visualização. Toque em um item para ver as observações.'),
+        ]),
+      );
+      list.replaceChildren(...v.lista.map((it, i) => it.hdr ? el('li', { class: 'cr-hdr' }, it.nome) : el('li', { class: 'cr-item' + (it.atual ? ' now' : '') + (it.feito ? ' done' : '') + (open.has(i) ? ' abre' : '') }, [
+        el('button', { class: 'cri-row', 'aria-expanded': String(open.has(i)), onclick: () => { open.has(i) ? open.delete(i) : open.add(i); draw(); } }, [
+          el('span', { class: 'cri-n' }, it.nome), el('span', { class: 'cri-m' }, `${hm(it.ini)} · ${it.minutos} min`), el('span', { class: 'cri-cv' }, '›'),
+        ]),
+        open.has(i) ? el('div', { class: 'cri-notas' }, it.notas || 'Sem observações.') : null,
+      ])));
+    };
     const close = () => ov.remove();
-    const sheet = el('div', { class: 'cv-sheet' }, [
-      el('div', { class: 'cv-head' }, [el('b', {}, v.nome), el('button', { class: 'cv-x', 'aria-label': 'Fechar', onclick: close }, '✕')]),
-      el('div', { class: 'cv-sub' }, `${v.quando}${v.aoVivo ? ' · ao vivo' : ''} · do VerboService`),
-      el('div', { class: 'cr-list' }, v.lista.map((it) => el('div', { class: 'cr-item' + (it.atual ? ' now' : '') + (it.feito ? ' done' : '') }, [
-        el('span', { class: 'cri-h' }, hm(it.ini)), el('span', { class: 'cri-n' }, it.nome), el('span', { class: 'cri-m' }, `${it.minutos} min`),
-      ]))),
-    ]);
+    const sheet = el('div', { class: 'cv-sheet cr-sheet' }, [head, list]);
     const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
     document.body.append(ov);
+    draw();
+    const t = setInterval(() => { if (!ov.isConnected) return clearInterval(t); draw(); }, 1000);
   }
 
   /** Sonda a ponte: só entra "ao vivo" se ela responder. */

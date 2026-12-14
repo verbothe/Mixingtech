@@ -33,10 +33,10 @@ export async function fetchCronograma(now = new Date()) {
     if (culto) {
       const id = encodeURIComponent(culto.id);
       const [itens, live] = await Promise.all([
-        get(`itens?select=id,ordem,nome,minutos,tipo&culto_id=eq.${id}&order=ordem`),
+        get(`itens?select=id,ordem,nome,minutos,tipo,notas&culto_id=eq.${id}&order=ordem`),
         get(`live_state?select=idx,t0&culto_id=eq.${id}`),
       ]);
-      data = { culto, itens: itens.filter((x) => x.tipo !== 'header'), live: live[0] || null };
+      data = { culto, all: itens, itens: itens.filter((x) => x.tipo !== 'header'), live: live[0] || null };
     }
     try { localStorage.setItem(CACHE, JSON.stringify(data)); } catch (_) {}
     return data;
@@ -46,33 +46,39 @@ export async function fetchCronograma(now = new Date()) {
 }
 export function cachedCronograma() { try { return JSON.parse(localStorage.getItem(CACHE)); } catch (_) { return null; } }
 
-/** O que mostrar agora: item atual (com tempo), o próximo e a lista com horários. */
+/** O que mostrar agora (igual ao "Agora" do VerboService): item, tempo restante,
+    a seguir, término previsto e o que o tempo real prevê; e a programação inteira. */
 export function cronView(data, now) {
   if (!data || !data.culto) return null;
   const { culto, itens, live } = data;
+  const all = data.all || itens;
   if (now - startMs(culto) > 6 * 3600e3) return null; // cópia velha (sem internet): culto já passou
   const t0 = live && live.t0 ? new Date(live.t0).getTime() : null;
   const idx = live ? Math.max(0, Math.min(itens.length - 1, live.idx || 0)) : 0;
-  const ao = !!t0 && now - startMs(culto) > -3600e3; // ao vivo: o operador do VerboService deu início
-  // horário previsto de cada item: a partir do início do culto, ou do item atual se já está rodando
-  let t = startMs(culto);
-  const lista = itens.map((it, i) => {
-    if (ao && i === idx) t = t0;
-    const ini = t; t += Number(it.minutos || 0) * 60e3;
-    return { nome: it.nome, minutos: Number(it.minutos || 0), ini, atual: ao && i === idx, feito: ao && i < idx };
-  });
-  if (ao && lista[idx]) { // o que vem depois do atual começa quando ele acabar (ou agora, se estourou)
-    let s = Math.max(now, lista[idx].ini + lista[idx].minutos * 60e3);
-    for (let i = idx + 1; i < lista.length; i++) { lista[i].ini = s; s += lista[i].minutos * 60e3; }
+  const ao = !!t0 && now - startMs(culto) > -3600e3; // o operador do VerboService deu início
+  const soma = (l) => l.reduce((x, y) => x + Number(y.minutos || 0), 0);
+  const plan = startMs(culto) + soma(itens) * 60e3;
+  const at = ao ? itens[idx] : null;
+  const restante = at ? Number(at.minutos || 0) * 60 - (now - t0) / 1000 : 0;
+  let preve = null, delta = 0;
+  if (at && culto.data === ymd(new Date(now))) {
+    preve = now + (Math.max(restante, 0) + soma(itens.slice(idx + 1)) * 60) * 1000;
+    delta = Math.round((preve - plan) / 60e3); // >0 atrasado, <0 adiantado
   }
-  const at = ao ? lista[idx] : null;
-  const dur = at ? at.minutos * 60 : 0, el = at ? (now - t0) / 1000 : 0;
-  const prox = ao ? lista[idx + 1] : lista[0];
+  const seguinte = ao ? itens[idx + 1] : itens[0];
+  // programação com o horário previsto de cada item (cabeçalhos incluídos)
+  let cum = 0, k = -1;
+  const lista = all.map((it) => {
+    if (it.tipo === 'header') return { hdr: true, nome: it.nome };
+    k++; const ini = startMs(culto) + cum * 60e3; cum += Number(it.minutos || 0);
+    return { nome: it.nome, minutos: Number(it.minutos || 0), notas: it.notas || '', ini, atual: ao && k === idx, feito: ao && k < idx };
+  });
   const dia = culto.data === ymd(new Date(now)) ? 'Hoje' : culto.data.split('-').reverse().slice(0, 2).join('/');
   return {
     nome: culto.nome, quando: `${dia} · ${String(culto.hora_inicio).slice(0, 5)}`, aoVivo: ao,
-    atual: at && { nome: at.nome, decorrido: el, restante: dur - el, frac: dur ? Math.min(1, el / dur) : 1 },
-    proximo: prox ? { nome: prox.nome, hora: hm(prox.ini) } : null,
+    atual: at ? at.nome : null, restante,
+    seguir: seguinte ? seguinte.nome : null,
+    termino: hm(plan), preve: preve && hm(preve), delta,
     lista,
   };
 }

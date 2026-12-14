@@ -1272,9 +1272,6 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 .mix-modes .mode-tab.main.active{background:var(--cyan)}
 
 /* ---- v60: início com cronograma do culto (VerboService) ---- */
-.live-pill{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:999px;background:var(--h-card);border:1px solid var(--h-card-br);color:var(--h-txt);font-size:12.5px;font-weight:700;letter-spacing:.3px}
-.live-pill i{width:8px;height:8px;border-radius:50%;background:#35c94a;box-shadow:0 0 0 3px rgba(53,201,74,.2);animation:live-b 1.6s ease-in-out infinite}
-@keyframes live-b{50%{opacity:.35}}
 .opm-acts{display:flex;align-items:center;gap:8px}
 .hm-card{background:var(--h-card);border:1px solid var(--h-card-br);border-radius:18px;padding:18px;box-shadow:var(--h-card-sh);color:var(--h-txt)}
 .hm-card.mesa{display:flex;flex-direction:column;gap:14px}
@@ -1286,31 +1283,6 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 .hm-txt span{font-size:13.5px;color:var(--h-muted)}
 .hm-row .chev{color:var(--h-muted);font-size:22px}
 .hm-card.mesa .op-find-btn{width:100%;justify-content:center;padding:14px}
-.cr-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
-.cr-ttl{font-size:11.5px;letter-spacing:1.6px;color:var(--h-muted);font-weight:600}
-.cr-link{background:none;border:0;color:var(--h-accent);font-size:13.5px;font-weight:600;padding:4px 0}
-.cr-body{display:flex;gap:16px}
-.cr-now{flex:1.6;min-width:0;display:flex;flex-direction:column;gap:14px}
-.cr-row{display:flex;align-items:center;gap:14px}
-.cr-ic{width:54px;height:54px;flex:none;border-radius:15px;display:flex;align-items:center;justify-content:center;background:rgba(122,92,240,.16);color:var(--h-mus);border:1px solid rgba(122,92,240,.3)}
-.cr-tx{min-width:0;display:flex;flex-direction:column;gap:3px}
-.cr-tx small,.cr-next small{font-size:11px;font-weight:700;letter-spacing:.8px;color:var(--h-mus)}
-.cr-tx b{font-size:16.5px;overflow:hidden;text-overflow:ellipsis}
-.cr-time{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--h-muted);font-variant-numeric:tabular-nums}
-.cr-bar{flex:1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--h-muted) 22%,transparent);overflow:hidden}
-.cr-bar i{display:block;height:100%;border-radius:3px;background:var(--h-mus);transition:width .9s linear}
-.cr-time.over{color:#e8433f}.cr-time.over .cr-bar i{background:#e8433f}
-.cr-wait{font-size:13px;color:var(--h-muted)}
-.cr-next{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding-left:16px;border-left:1px solid var(--h-card-br)}
-.cr-next b{font-size:14.5px;font-weight:600}
-.cr-next span{font-size:13px;color:var(--h-muted);margin-top:auto}
-.cr-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
-.cr-item{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line2);font-size:14px}
-.cr-item.now{border-color:#7a5cf0;box-shadow:inset 3px 0 0 #7a5cf0}
-.cr-item.done{opacity:.5}
-.cri-h{flex:none;width:44px;font-variant-numeric:tabular-nums;color:var(--muted)}
-.cri-n{flex:1;min-width:0}
-.cri-m{flex:none;font-size:12px;color:var(--muted)}
 .hm-h2{font-family:var(--font-display);font-size:18px;font-weight:700;margin:6px 0 12px;color:var(--h-txt)}
 .op-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .opq b{gap:4px;word-break:break-word}.opq-ic svg{width:30px;height:30px}
@@ -1343,7 +1315,30 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 #app>.page-out{position:absolute;inset:0;z-index:5;pointer-events:none}
 .opq b{word-break:normal}
 @media (max-width:480px){ .opq b{font-size:14px} .opq b .chev{display:none} }
-.live-pill.sm{height:24px;padding:0 9px;font-size:10.5px;margin-right:auto}
-.cr-head{justify-content:flex-start}.cr-head .cr-link{margin-left:auto}
 .mix-modes .mg-cap{flex:none;align-self:center;font-size:10px;font-weight:800;letter-spacing:.8px;color:var(--muted2);padding:0 4px}
 .mix-modes .mg-btn{flex:none;align-self:center;width:38px;height:34px;margin-right:4px}
+
+/* ---- v62: cartão "Agora" do culto (como o VerboService, nas cores MixingTech) ---- */
+.hm-card.cron{display:block;width:100%;text-align:left;position:relative;overflow:hidden;padding:14px 16px;font:inherit;cursor:pointer}
+.hm-card.cron::after{content:"";position:absolute;right:-70px;top:-60px;width:200px;height:200px;border-radius:50%;border:22px solid color-mix(in srgb,var(--h-accent) 7%,transparent);pointer-events:none}
+.hm-card.cron.flat{cursor:default;margin:10px 0 12px}
+.cr-lb{display:block;font-size:10.5px;font-weight:700;letter-spacing:1.6px;color:var(--h-accent)}
+.cr-cur{margin:3px 0 0;font-family:var(--font-display);font-size:17px;font-weight:700;color:var(--h-txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr-cd{font-family:var(--font-display);font-size:40px;line-height:1.05;font-weight:700;color:var(--h-accent);font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.cr-cd.neg{color:#e8433f}
+.cr-nxt{margin:2px 0 0;font-size:13px;color:var(--h-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr-prv{display:flex;justify-content:space-between;gap:10px;margin-top:10px;padding-top:9px;border-top:1px solid var(--h-card-br);font-size:12.5px;color:var(--h-muted)}
+.cr-prv b{font-weight:700;color:var(--h-txt)}.cr-prv b.ad{color:#35c94a}.cr-prv b.at{color:#e8433f}
+.cr-tot{margin:7px 0 0;font-size:11.5px;color:var(--h-muted);opacity:.85}
+.cr-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cr-hdr{font-size:11px;font-weight:800;letter-spacing:1.2px;color:var(--muted2);margin:10px 0 2px;text-transform:uppercase}
+.cr-item{border-radius:10px;background:var(--panel);border:1px solid var(--line2);overflow:hidden}
+.cri-row{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:10px 12px;background:none;border:0;color:var(--txt);text-align:left;font-size:14px}
+.cri-n{flex:1;min-width:0}
+.cri-m{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.cri-cv{flex:none;color:var(--muted);transition:transform .2s}
+.cr-item.abre .cri-cv{transform:rotate(90deg)}
+.cri-notas{padding:0 12px 12px;font-size:13px;color:var(--muted);white-space:pre-wrap;animation:pg-in .2s ease both}
+.cr-item.now{border-color:var(--cyan);box-shadow:inset 3px 0 0 var(--cyan)}
+.cr-item.done{opacity:.5}
+.cr-sheet{--h-accent:var(--cyan);--h-txt:#fff;--h-muted:var(--muted);--h-card:var(--panel);--h-card-br:var(--line2);--h-card-sh:none}
