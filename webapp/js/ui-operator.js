@@ -332,7 +332,9 @@ export class MixerView {
       class: 'mode-tab' + (this.sofKey === d.key ? ' active' : '') + (d.key ? '' : ' main'),
       onclick: () => { this.sofKey = d.key; this.render(); },
     }, [el('b', {}, d.key ? d.label.toUpperCase() : 'MIX'), d.key ? el('small', {}, nm(d)) : null]);
-    this.modeTabsEl.replaceChildren(btn({ key: '' }), ...(this.sofVis.length ? [el('span', { class: 'mix-sep' })] : []), ...this.sofVis.map(btn));
+    // no fim da gaveta: Mute Groups 1..4 (escondidos até arrastar, sem roubar espaço)
+    this.modeTabsEl.replaceChildren(btn({ key: '' }), ...(this.sofVis.length ? [el('span', { class: 'mix-sep' })] : []), ...this.sofVis.map(btn),
+      el('span', { class: 'mix-sep' }), el('span', { class: 'mg-cap' }, 'MUTES'), ...this.mgBtns);
     const a = this.modeTabsEl.querySelector('.active');
     if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
