@@ -5,7 +5,7 @@ import { MixerState } from './state.js';
 import { MixerView, ChannelDetail } from './ui-operator.js';
 import { MonitorView } from './ui-monitor.js';
 import { Scenes, CustomView } from './scenes.js';
-import { download, pickFile } from './ui-layout.js';
+import { download, pickFile, openLayoutEditor } from './ui-layout.js';
 import { Layout } from './layout.js';
 import { ChPresets } from './ch-presets.js';
 import { Cloud } from './cloud.js';
@@ -14,7 +14,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v58 · 2026-12-14';
+export const APP_VERSION = 'v59 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -1155,6 +1155,12 @@ class App {
     const trocar = el('button', { class: 'btn' }, 'Trocar conexão');
     trocar.addEventListener('click', () => this._disconnect());
 
+    // LAYOUT DA MESA (camadas, tira de canal, barra de MIX, perfis)
+    const layout = el('div', { class: 'cfg-card' }, [
+      el('div', { class: 'cfg-head' }, 'LAYOUT DA MESA'),
+      el('p', { class: 'muted small' }, 'Escolha as abas da mesa e a ordem, quantos canais por aba, o que aparece em cada canal (Pan, Ganho, gráficos, Mute/Solo), os auxiliares da barra MIX, e salve seus layouts.'),
+      el('button', { class: 'btn primary', onclick: () => openLayoutEditor((m) => this._toast(m)) }, 'Editar layout da mesa'),
+    ]);
     // MEDIÇÃO
     const medicao = el('div', { class: 'cfg-card' }, [
       el('div', { class: 'cfg-head' }, 'MEDIÇÃO'),
@@ -1203,7 +1209,7 @@ class App {
     ]);
 
     return el('div', { class: 'config' }, [
-      medicao, rta, delay, conexao,
+      layout, medicao, rta, delay, conexao,
       el('p', { class: 'muted small' }, 'Mix·Monitor — controlador para Behringer X-Air. Uso local pela ponte; a demo roda sem mesa.'),
       this._installHint(),
     ]);

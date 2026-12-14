@@ -14,7 +14,7 @@ import { EQ_TYPES, isCutType, channelEqDb } from './dsp.js';
 import { CHANNELS, BUSES, FX, pad2 } from './model.js';
 import { CustomView } from './scenes.js';
 import { Layout, chBanks, SOF } from './layout.js';
-import { openLayoutEditor, download, pickFile } from './ui-layout.js';
+import { download, pickFile } from './ui-layout.js';
 import { ChPresets, SCOPES, DEFAULT_SCOPE, capture, applyTo } from './ch-presets.js';
 import { PRESETS, applyPreset } from './presets.js';
 import { FX_TYPES, FX_PRESETS, fxParams, isDelayType, isReverbType, hallDecayS, delayTimeValue } from './fx-defs.js';
@@ -30,7 +30,6 @@ const MT_MARK = '<svg class="mt-mark" viewBox="0 0 106 116" fill="none">'
 const _si = (d, w) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const NAV_ICONS = {
   scenes: _si('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/>'),
-  layout: _si('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/>'),
   gear: _si('<circle cx="12" cy="12" r="3.1"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
 };
 
@@ -250,27 +249,18 @@ export class MixerView {
     topScenes.innerHTML = NAV_ICONS.scenes;
     const topMon = el('button', { class: 'mt-ico', title: 'Meu Fone', onclick: () => this.onMonitor() });
     topMon.innerHTML = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/><rect x="17" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/></svg>';
-    const topLay = el('button', { class: 'mt-ico', title: 'Editar layout', onclick: () => openLayoutEditor(toast) });
-    topLay.innerHTML = NAV_ICONS.layout;
     const topGear = el('button', { class: 'mt-ico', title: 'Configurações', onclick: () => this.onConfig() });
     topGear.innerHTML = NAV_ICONS.gear;
 
-    // abas de visão MIXER / FADERS / METERS (como no vídeo)
+    // barra de MIX: MIX (volume principal) | AUX 1..6, FX 1..4, Ganho. Arrasta para o lado
+    // quando não cabe. Tocar num AUX faz os faders dos canais virarem o envio para ele.
     this.modeBtns = {};
-    this.modeTabsEl = el('div', { class: 'mix-modes' }, [
-      ['mixer', 'MIXER'], ['faders', 'FADERS'], ['meters', 'METERS'],
-    ].map(([k, lbl]) => {
-      const b = el('button', { class: 'mode-tab', onclick: () => this.setMode(k) }, lbl);
-      this.modeBtns[k] = b; return b;
-    }));
+    this.modeTabsEl = el('div', { class: 'mix-modes' });
 
     // abas de banco (CH / AUX / AUX IN·FX / DCA / MASTER) + MINHA
     this.topTabsEl = el('div', { class: 'mix-tabs' });
     this.customTab = el('button', { class: 'mix-tab custom', onclick: () => this.setGroup('custom') }, 'MINHA');
     this.plusTab = el('button', { class: 'mix-tab plus', title: 'Montar a minha view', onclick: () => this._editCustomView() }, '+');
-    // Sends on Fader: o que os faders dos canais controlam
-    this.sofSel = el('select', { class: 'sof-sel', title: 'Os faders controlam', onchange: () => { this.sofKey = this.sofSel.value; this.render(); } });
-    this.modeTabsEl.append(this.sofSel); // fica na barra MIXER/FADERS/METERS, onde sobra espaço
 
     // ---- barra de MUTE GROUPS (sempre visível, igual aos consoles) ----
     this.mgBtns = [];
@@ -285,7 +275,7 @@ export class MixerView {
       el('div', { class: 'mt-head' }, [
         topLogo, el('div', { class: 'mt-title' }, 'Mesa'),
         this.modeTabsEl,
-        this.topStatus, topScenes, topLay, topMon, topGear,
+        this.topStatus, topScenes, topMon, topGear,
       ]),
       el('div', { class: 'mix-tabrow' }, [this.topTabsEl, this.muteBar]),
     ]);
@@ -332,10 +322,19 @@ export class MixerView {
     if (this.group !== 'custom' && !G.some((g) => g.key === this.group)) this.group = G[0].key;
     const vis = L.sof.filter((x) => x.on).map((x) => SOF.find((d) => d.key === x.key));
     if (!vis.some((d) => d.key === this.sofKey)) this.sofKey = '';
-    this.sofSel.innerHTML = '';
-    for (const d of [{ key: '', label: 'Fader: Main' }, ...vis]) this.sofSel.append(el('option', { value: d.key }, d.key ? `Fader: ${d.label}` : d.label));
-    this.sofSel.value = this.sofKey;
-    this.sofSel.style.display = vis.length ? '' : 'none';
+    this.sofVis = vis;
+  }
+
+  /** Barra de MIX no topo (os nomes dos AUX/FX vêm da mesa). */
+  _drawMixBar() {
+    const nm = (d) => (d.send ? this.state.get(d.send <= BUSES ? `/bus/${d.send}/config/name` : `/fxsend/${d.send - BUSES}/config/name`, '') : 'Pré-amp');
+    const btn = (d) => el('button', {
+      class: 'mode-tab' + (this.sofKey === d.key ? ' active' : '') + (d.key ? '' : ' main'),
+      onclick: () => { this.sofKey = d.key; this.render(); },
+    }, [el('b', {}, d.key ? d.label.toUpperCase() : 'MIX'), d.key ? el('small', {}, nm(d)) : null]);
+    this.modeTabsEl.replaceChildren(btn({ key: '' }), ...(this.sofVis.length ? [el('span', { class: 'mix-sep' })] : []), ...this.sofVis.map(btn));
+    const a = this.modeTabsEl.querySelector('.active');
+    if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   _curGroup() { return this.groups.find((g) => g.key === this.group); }
@@ -481,6 +480,7 @@ export class MixerView {
     this.el.classList.toggle('spilling', this.spillDca != null);
     this._refreshMuteBar();
     this._updateSpillBar();
+    this._drawMixBar();
 
     this.stripsEl.innerHTML = '';
     this.visible = [];

@@ -58,8 +58,8 @@ export function openLayoutEditor(toast = () => {}) {
     }, n ? String(n) : 'Todos'))),
     el('div', { class: 'cv-lbl' }, 'CAMADAS (ABAS DA MESA)'),
     orderList(cfg.layers, LAYERS, apply),
-    el('div', { class: 'cv-lbl' }, 'FADERS PODEM CONTROLAR (SENDS ON FADER)'),
-    el('div', { class: 'cv-sub' }, 'Escolha na mesa, em "Fader: Main", para os faders dos canais virarem o envio para um AUX/FX ou o ganho.'),
+    el('div', { class: 'cv-lbl' }, 'BARRA MIX (AUXILIARES NO TOPO DA MESA)'),
+    el('div', { class: 'cv-sub' }, 'Estes aparecem na barra MIX no topo da mesa. Toque num AUX lá e os faders dos canais passam a ser o envio para ele; MIX volta ao volume principal.'),
     orderList(cfg.sof, SOF, apply),
   ];
 
