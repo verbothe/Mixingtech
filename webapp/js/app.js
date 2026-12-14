@@ -10,7 +10,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v39 · 2026-12-14';
+export const APP_VERSION = 'v40 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -114,11 +114,10 @@ class App {
     this._reshow = () => this._loading(text, next, ms);
     this._brandScreen([el('div', { class: 'splash' }, [
       brandMark(),
+      el('div', { class: 'sp-load', 'aria-hidden': 'true' }, [el('i'), el('b'), el('i')]),
       el('div', { class: 'sp-lbl' }, text),
-      el('div', { class: 'sp-bar' }, [el('span')]),
       el('div', { class: 'sp-ver' }, `Versão ${APP_VERSION}`),
     ])]);
-    this.root.querySelector('.sp-bar span').style.animationDuration = ms + 'ms';
     setTimeout(() => { if (this._loadId === id) next(); }, ms);
   }
 

@@ -903,10 +903,17 @@ select.field{appearance:none;-webkit-appearance:none;background-image:none}
 .splash{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
 .splash .brand{margin-bottom:10px}
 .sp-lbl{font-size:14px;color:var(--h-muted)}
-.sp-bar{width:min(220px,60vw);height:4px;border-radius:4px;background:var(--h-soft);overflow:hidden}
-.sp-bar span{display:block;height:100%;width:0;border-radius:4px;background:var(--h-accent);animation:sp-fill 1500ms ease-out forwards}
+/* carregando: dois colchetes ")(" que giram em 3D, abrem em "( • )" e fecham de novo */
+.sp-load{position:relative;width:64px;height:48px;perspective:220px;margin:6px 0 4px}
+.sp-load i{position:absolute;top:7px;left:50%;width:11px;height:34px;margin-left:-5.5px;box-sizing:border-box;border:5px solid #fff;border-right:0;border-radius:11px 0 0 11px;filter:drop-shadow(-3px 0 0 var(--h-accent,#2f9bff));animation:sp-l 2.4s cubic-bezier(.6,0,.3,1) infinite}
+.sp-load i+b+i{animation-name:sp-r}
+.sp-load b{position:absolute;top:50%;left:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;opacity:0;animation:sp-dot 2.4s ease infinite}
+[data-theme="light"] .sp-load i{border-color:#0d1b3a}[data-theme="light"] .sp-load b{background:#0d1b3a}
+@keyframes sp-l{0%,12%{transform:translateX(-5px) rotateY(180deg)}30%{transform:translateX(-9px) rotateY(180deg) rotateZ(55deg)}45%{transform:translateX(-4px) rotateY(225deg) rotateZ(110deg)}58%,82%{transform:translateX(-17px) rotateY(360deg) rotateZ(0)}100%{transform:translateX(-5px) rotateY(540deg)}}
+@keyframes sp-r{0%,12%{transform:translateX(5px) rotateY(0)}30%{transform:translateX(9px) rotateZ(-55deg)}45%{transform:translateX(4px) rotateY(45deg) rotateZ(-110deg)}58%,82%{transform:translateX(17px) rotateY(180deg) rotateZ(0)}100%{transform:translateX(5px) rotateY(360deg)}}
+@keyframes sp-dot{0%,52%{opacity:0;transform:scale(0)}62%,80%{opacity:1;transform:scale(1)}90%,100%{opacity:0;transform:scale(0)}}
+@media (prefers-reduced-motion:reduce){.sp-load i,.sp-load b{animation-duration:6s}}
 .sp-ver{font-size:12px;color:var(--h-muted);opacity:.8}
-@keyframes sp-fill{to{width:100%}}
 
 /* ===== Login do operador ===== */
 .pw-wrap{position:relative}
