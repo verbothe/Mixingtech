@@ -43,3 +43,34 @@ export function fxParams(type) {
 /** É um delay estéreo? (o Tap Tempo ajusta o TIME = /par/02, 1..3000 ms). */
 export const isDelayType = (t) => t === 10;
 export const delayTimeValue = (ms) => Math.max(0, Math.min(1, (ms - 1) / 2999));
+
+// ---- conversões do Hall (unidades reais) usadas pelos presets e pelo gráfico ----
+const inv = {
+  lin: (a, b, x) => Math.max(0, Math.min(1, (x - a) / (b - a))),
+  log: (a, b, x) => Math.max(0, Math.min(1, Math.log(x / a) / Math.log(b / a))),
+};
+/** Tempo de decaimento em segundos de um Hall (par 02: 0.2..5 s, log). */
+export const hallDecayS = (v) => 0.2 * Math.pow(25, v);
+export const isReverbType = (t) => t >= 0 && t <= 9;
+
+const hall = ({ pre, decay, size, damp, diff = 18, level = 0, lo = 80, hi = 9000, bass = 1, spin = 30, shape = 120 }) => [
+  inv.lin(0, 200, pre), inv.log(0.2, 5, decay), inv.lin(2, 100, size), inv.log(1000, 20000, damp), inv.lin(1, 30, diff),
+  inv.lin(-12, 12, level), inv.log(10, 500, lo), inv.log(200, 20000, hi), inv.log(0.5, 2, bass), inv.lin(0, 100, spin), inv.lin(0, 250, shape),
+];
+
+/** Presets do MixingTech: tipo da X-Air + parâmetros (0..1) a partir do /par/01.
+ *  shortcut: fora do Hall e do TIME do delay os valores são relativos (0..1), conferir na mesa real. */
+export const FX_PRESETS = [
+  { name: 'Hall de igreja (voz)', type: 0, par: hall({ pre: 30, decay: 2.4, size: 70, damp: 7000 }) },
+  { name: 'Hall curto', type: 0, par: hall({ pre: 15, decay: 1.2, size: 40, damp: 9000 }) },
+  { name: 'Hall grande (coral)', type: 0, par: hall({ pre: 45, decay: 3.6, size: 95, damp: 6000, hi: 7000 }) },
+  { name: 'Hall brilhante', type: 0, par: hall({ pre: 20, decay: 1.8, size: 60, damp: 14000, hi: 14000 }) },
+  { name: 'Room de bateria', type: 3, par: [0.05, 0.25, 0.35, 0.6, 0.5, 0.5, 0.3, 0.75] },
+  { name: 'Ambiência sutil', type: 1, par: [0.05, 0.2, 0.3, 0.6, 0.5, 0.5, 0.3, 0.7] },
+  { name: 'Plate de voz', type: 5, par: [0.12, 0.45, 0.5, 0.65, 0.6, 0.5, 0.35, 0.8] },
+  { name: 'Rich Plate (solo)', type: 2, par: [0.1, 0.55, 0.6, 0.7, 0.6, 0.5, 0.35, 0.8] },
+  { name: 'Chamber', type: 4, par: [0.08, 0.4, 0.5, 0.55, 0.55, 0.5, 0.3, 0.7] },
+  { name: 'Delay 1/4 a 120 BPM', type: 10, par: [0.3, delayTimeValue(500), 0, 0.5, 0.5, 0.5, 0.3, 0.7, 0.3, 0.35, 0.35, 0.7] },
+  { name: 'Slap (eco curto)', type: 10, par: [0.25, delayTimeValue(110), 0, 0.5, 0.5, 0.5, 0.3, 0.7, 0.3, 0.1, 0.1, 0.7] },
+  { name: 'Chorus suave', type: 13, par: [0.25, 0.5, 0.35, 0.35, 0.3, 0.32, 0.4, 0.2, 0.9, 0.5] },
+];

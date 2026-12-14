@@ -1180,3 +1180,8 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 .fx-opt.on{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan) inset;color:#fff}
 .send-row .send-pill{flex:none;width:48px}
 .fx-pars .srow .lbl{width:78px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.graph.fx-rev{height:130px}
+.rev-t{font-size:15px;color:#fff;font-variant-numeric:tabular-nums}
+.fx-opt{display:flex;flex-direction:column;gap:2px}
+.fx-opt small{font-size:10.5px;color:var(--muted);font-weight:600}
+@media (max-width:540px), (max-height:540px){ .graph.fx-rev{height:100px} }

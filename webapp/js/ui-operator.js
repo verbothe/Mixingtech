@@ -14,7 +14,7 @@ import { EQ_TYPES, isCutType, channelEqDb } from './dsp.js';
 import { CHANNELS, BUSES, FX, pad2 } from './model.js';
 import { CustomView } from './scenes.js';
 import { PRESETS, applyPreset } from './presets.js';
-import { FX_TYPES, fxParams, isDelayType, delayTimeValue } from './fx-defs.js';
+import { FX_TYPES, FX_PRESETS, fxParams, isDelayType, isReverbType, hallDecayS, delayTimeValue } from './fx-defs.js';
 // escala impressa sobre o medidor horizontal (esquerda → direita)
 const SCALE = ['Clip', '+12', '+6', '0', '-6', '-12', '-18', '-24', '-30'];
 
@@ -605,6 +605,7 @@ export class ChannelDetail {
         raf = requestAnimationFrame(() => {
           if (this._gateCv) this._drawGate();
           if (this._compCv) this._drawComp();
+          if (this._revCv) this._drawRev();
         });
       }).observe(this.bodyEl);
     }
@@ -743,6 +744,7 @@ export class ChannelDetail {
     this.bodyEl.classList.toggle('ov', t === 'geral');
     this._gateCv = null; this._compCv = null; // serão recriados pela aba que precisar
     this.refs = []; // controles extras (grupos, insert) atualizados em refresh()
+    this._revCv = null;
     // campos das abas antigas apontariam para elementos fora da tela
     for (const k of ['gainRow', 'eqOnSw', 'gateOnSw', 'compOnSw', 'sendRows', 'gThrs', 'gRng', 'cThrs', 'cRatio', 'freqRow', 'ovSw']) this[k] = null;
     const build = { fx: this._buildFx, mixa: this._buildMixA, geral: this._buildGeral, main: this._buildMain, input: this._buildInput, eq: this._buildEq, gate: this._buildGate, comp: this._buildComp, sends: this._buildSends }[t];
@@ -780,6 +782,22 @@ export class ChannelDetail {
       el('span', { class: 'fx-num' }, String(type + 1)), el('span', {}, FX_TYPES[type] || `Tipo ${type}`), el('span', { class: 'ov-go' }, '›'),
     ]);
     this.fxType = type;
+    // preset: último aplicado neste FX (se o tipo ainda bate)
+    const last = (this._fxPreset || {})[n];
+    const presetBtn = el('button', { class: 'type-btn', onclick: () => this._openFxPresets() }, [
+      el('span', {}, last && last.type === type ? last.name : 'Escolher um preset…'), el('span', { class: 'ov-go' }, '›'),
+    ]);
+    // gráfico do reverb: pré-delay + cauda até -60 dB
+    let revSec = null;
+    if (isReverbType(type)) {
+      this._revCv = el('canvas', {});
+      this._revT = el('b', { class: 'rev-t' });
+      revSec = el('div', { class: 'section' }, [
+        el('div', { class: 'section-head' }, [el('span', { class: 'st' }, 'REVERB'), this._revT]),
+        el('div', { class: 'graph fx-rev' }, [this._revCv]),
+      ]);
+      requestAnimationFrame(() => this._drawRev());
+    }
     const rows = fxParams(type).map(([lbl, fmt], i) => {
       const a = `/fx/${n}/par/${pad2(i + 1)}`;
       const r = slider(lbl, '', () => this.state.get(a, 0.5), (v) => this.source.send(a, [{ f: v }]), fmt);
@@ -792,11 +810,73 @@ export class ChannelDetail {
     this.refs.push(rtn, rtnOn);
     return [
       el('div', { class: 'section' }, [
-        el('div', { class: 'lbl-top' }, 'EFEITO'), typeBtn,
+        el('div', { class: 'lbl-top' }, 'PRESET'), presetBtn,
+        el('div', { class: 'lbl-top', style: { marginTop: '10px' } }, 'TIPO DE EFEITO'), typeBtn,
         el('div', { class: 'lbl-top', style: { marginTop: '12px' } }, 'RETORNO DO EFEITO NA MESA'), rtn, rtnOn,
       ]),
+      revSec,
       el('div', { class: 'section fx-pars' }, [el('div', { class: 'lbl-top' }, 'PARÂMETROS'), ...rows]),
-    ];
+    ].filter(Boolean);
+  }
+  _openFxPresets() {
+    const n = this.ch;
+    const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    const list = el('div', { class: 'fx-list' }, FX_PRESETS.map((p, i) =>
+      el('button', { class: 'fx-opt', onclick: () => {
+        // tipo primeiro (a mesa recarrega os padrões do tipo), depois os parâmetros
+        this.source.send(`/fx/${n}/type`, [{ i: p.type }]);
+        setTimeout(() => p.par.forEach((v, k) => this.source.send(`/fx/${n}/par/${pad2(k + 1)}`, [{ f: v }])), 150);
+        (this._fxPreset = this._fxPreset || {})[n] = p;
+        close(); setTimeout(() => this.setTab('fx'), 200);
+        toast(`FX ${n}: ${p.name}`);
+      } }, [el('span', { class: 'fx-pn' }, `${i + 1}. ${p.name}`), el('small', {}, FX_TYPES[p.type])])));
+    const sheet = el('div', { class: 'cv-sheet' }, [
+      el('div', { class: 'cv-head' }, [el('b', {}, `Presets de efeito — FX ${n}`), el('button', { class: 'cv-x', onclick: close }, '✕')]),
+      list,
+    ]);
+    const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
+    document.body.append(ov);
+  }
+  _drawRev() {
+    const cv = this._revCv; if (!cv || !cv.parentNode) return;
+    const r = cv.parentNode.getBoundingClientRect(); if (!r.width) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = r.width * dpr; cv.height = r.height * dpr;
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = r.width, H = r.height, n = this.ch;
+    const exact = Math.round(this.state.get(`/fx/${n}/type`, 0)) === 0; // unidades reais só no Hall
+    const pre = this.state.get(`/fx/${n}/par/01`, 0.5) * 0.2;              // 0..200 ms
+    const dec = hallDecayS(this.state.get(`/fx/${n}/par/02`, 0.5));        // 0.2..5 s
+    this._revT.textContent = (exact ? '' : '≈ ') + dec.toFixed(1) + ' s';
+    const T = Math.max(1, Math.ceil((pre + dec * 1.08) * 4) / 4);          // janela em s
+    const top = 8, bot = 18, mid = top + (H - top - bot) / 2, amp = (H - top - bot) / 2;
+    const X = (t) => 6 + (W - 12) * t / T;
+    c.clearRect(0, 0, W, H);
+    // grade de tempo
+    c.font = '9px system-ui'; c.fillStyle = 'rgba(230,238,245,.45)'; c.strokeStyle = 'rgba(120,135,155,.15)'; c.lineWidth = 1;
+    const step = T > 3 ? 1 : T > 1.5 ? 0.5 : 0.25;
+    for (let t = 0; t <= T + 1e-6; t += step) {
+      c.beginPath(); c.moveTo(X(t), top); c.lineTo(X(t), H - bot); c.stroke();
+      if (X(t) + 34 < W) c.fillText(t < 1 ? Math.round(t * 1000) + ' ms' : t.toFixed(t % 1 ? 2 : 0).replace(/0$/, '') + ' s', X(t) + 2, H - 5);
+    }
+    // cauda: ruído com envelope exponencial (-60 dB no tempo de decaimento)
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    c.strokeStyle = '#e8eef5'; c.beginPath();
+    for (let px = X(pre); px < W - 6; px += 1) {
+      const t = (px - 6) / (W - 12) * T - pre;
+      const e = Math.exp(-6.91 * t / dec);
+      if (e < 0.002) break;
+      const a = e * amp * (0.35 + 0.65 * rnd());
+      c.moveTo(px, mid - a); c.lineTo(px, mid + a);
+    }
+    c.stroke();
+    c.strokeStyle = 'rgba(120,135,155,.35)'; c.beginPath(); c.moveTo(6, mid); c.lineTo(W - 6, mid); c.stroke();
+    // marcas: pré-delay e -60 dB
+    c.setLineDash([3, 3]); c.strokeStyle = 'rgba(47,155,255,.8)'; c.fillStyle = '#9fc9ff';
+    c.beginPath(); c.moveTo(X(pre), top); c.lineTo(X(pre), H - bot); c.stroke(); c.fillText('pré-delay', X(pre) + 3, top + 9);
+    c.beginPath(); c.moveTo(X(pre + dec), top); c.lineTo(X(pre + dec), H - bot); c.stroke();
+    c.textAlign = 'right'; c.fillText('-60 dB', X(pre + dec) - 3, top + 9); c.textAlign = 'start';
+    c.setLineDash([]);
   }
   _openFxTypes() {
     const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
@@ -1296,6 +1376,7 @@ export class ChannelDetail {
     const on = this.state.get(this._a('/mix/on'), 1);
     this.footFader.set(fader); this.footDb.textContent = fmtDb(fader);
     for (const r of this.refs || []) r.refresh();
+    if (this._revCv) this._drawRev();
     this.footMute.classList.toggle('on', !on);
 
     if (this.tab === 'geral' && this.ovSw) {
