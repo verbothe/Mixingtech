@@ -2,8 +2,8 @@
 // arrastáveis. Arrastar um ponto muda frequência (x) e ganho (y) da banda.
 
 import { el, clamp, SETTINGS } from './widgets.js';
-import { eqFreqHz, hzToEqFreq, eqGainDb, dbToEqGain } from './maps.js';
-import { channelEqDb } from './dsp.js';
+import { eqFreqHz, hzToEqFreq, eqGainDb, dbToEqGain, hpfHz } from './maps.js';
+import { channelEqDb, isCutType } from './dsp.js';
 
 const FMIN = 20, FMAX = 20000, DBSPAN = 18; // eixo -18..+18 dB
 
@@ -19,6 +19,8 @@ export class EqView {
     this.el = el('div', { class: 'eq-view' }, [this.canvas]);
     this.dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     this._drag = null;
+    this.sel = null;        // banda destacada (número ou 'hp')
+    this.onSelect = null;   // avisa a tela quando um ponto é tocado
     this._bind();
     const ro = new ResizeObserver(() => this._resize());
     ro.observe(this.el);
@@ -68,15 +70,18 @@ export class EqView {
   _y(db) { return this.H / 2 - (db / DBSPAN) * (this.H / 2); }
   _dbAtY(y) { return clamp((this.H / 2 - y) / (this.H / 2) * DBSPAN, -DBSPAN, DBSPAN); }
 
+  /** Pontos arrastáveis: bandas (corte fica na linha do 0 dB) e o low cut do pré-amp, embaixo. */
+  _handles() {
+    const ch = this._chObj(), hs = [];
+    ch.bands.forEach((b, i) => hs.push({ id: i + 1, x: this._x(eqFreqHz(b.f)), y: this._y(isCutType(Math.round(b.type)) ? 0 : eqGainDb(b.g)) }));
+    if (this.hasHp) hs.push({ id: 'hp', x: Math.max(9, this._x(hpfHz(ch.hpf))), y: this._y(-DBSPAN * 0.8) });
+    return hs;
+  }
   _bind() {
     const handleAt = (x, y) => {
-      const ch = this._chObj();
-      for (let b = 0; b < ch.bands.length; b++) {
-        const hx = this._x(eqFreqHz(ch.bands[b].f));
-        const hy = this._y(eqGainDb(ch.bands[b].g));
-        if (Math.hypot(x - hx, y - hy) < 22) return b + 1;
-      }
-      return 0;
+      let best = 0, bd = 24;
+      for (const h of this._handles()) { const d = Math.hypot(x - h.x, y - h.y); if (d < bd) { bd = d; best = h.id; } }
+      return best;
     };
     const pos = (e) => {
       const r = this.canvas.getBoundingClientRect();
@@ -86,17 +91,22 @@ export class EqView {
     const onDown = (e) => {
       const { x, y } = pos(e);
       const b = handleAt(x, y);
-      if (b) { e.preventDefault(); this._drag = b; }
+      if (b) { e.preventDefault(); this._drag = b; this.sel = b; if (this.onSelect) this.onSelect(b); this.draw(); }
     };
     const onMove = (e) => {
       if (!this._drag) return;
       e.preventDefault();
       const { x, y } = pos(e);
       const b = this._drag;
+      if (b === 'hp') { // low cut: só a frequência (20..400 Hz)
+        const hz = Math.min(400, Math.max(20, this._freqAtX(x)));
+        this.source.send(`${this.prefix}/preamp/hpf`, [{ f: clamp(Math.log(hz / 20) / Math.log(20)) }]);
+        return;
+      }
       const f = clamp(hzToEqFreq(this._freqAtX(x)));
-      const g = clamp(dbToEqGain(this._dbAtY(y)));
       this.source.send(`${this.prefix}/eq/${b}/f`, [{ f }]);
-      this.source.send(`${this.prefix}/eq/${b}/g`, [{ f: g }]);
+      const type = Math.round(this.state.get(`${this.prefix}/eq/${b}/type`, 2));
+      if (!isCutType(type)) this.source.send(`${this.prefix}/eq/${b}/g`, [{ f: clamp(dbToEqGain(this._dbAtY(y))) }]);
     };
     const onUp = () => { this._drag = null; };
     this.canvas.addEventListener('mousedown', onDown);
@@ -164,14 +174,16 @@ export class EqView {
     }
     ctx.stroke();
 
-    // pontos das bandas (até 6 cores, para o master)
+    // pontos das bandas (até 6 cores, para o master) + low cut (cinza desligado, vermelho ligado)
     const colors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#38bdf8', '#a78bfa'];
-    for (let b = 0; b < ch.bands.length; b++) {
-      const x = this._x(eqFreqHz(ch.bands[b].f));
-      const y = this._y(eqGainDb(ch.bands[b].g));
-      ctx.fillStyle = colors[b]; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#0b0f14'; ctx.font = 'bold 9px system-ui';
-      ctx.fillText(String(b + 1), x - 2.5, y + 3);
+    const r = this.W < 300 ? 5.5 : 7;
+    for (const h of this._handles()) {
+      const isHp = h.id === 'hp';
+      if (isHp) { ctx.strokeStyle = ch.hpOn ? 'rgba(239,68,68,0.55)' : 'rgba(148,163,184,0.35)'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(h.x, 0); ctx.lineTo(h.x, this.H); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.fillStyle = isHp ? (ch.hpOn ? '#ef4444' : '#64748b') : colors[h.id - 1];
+      ctx.beginPath(); ctx.arc(h.x, h.y, r, 0, Math.PI * 2); ctx.fill();
+      if (String(h.id) === String(this.sel)) { ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(h.x, h.y, r + 4, 0, Math.PI * 2); ctx.stroke(); }
+      if (r > 6) { ctx.fillStyle = '#0b0f14'; ctx.font = 'bold 9px system-ui'; ctx.textAlign = 'center'; ctx.fillText(isHp ? 'LC' : String(h.id), h.x, h.y + 3); ctx.textAlign = 'start'; }
     }
 
     // marcador de microfonia detectada

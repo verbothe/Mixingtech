@@ -1,7 +1,8 @@
 // dsp.js — matemática leve para DESENHAR curvas de EQ e moldar o RTA.
 // Não é DSP de áudio real; é aproximação visual fiel o bastante para a tela.
 
-import { eqFreqHz, eqGainDb, eqQ } from './maps.js';
+import { eqFreqHz, eqGainDb, eqQ, hpfHz } from './maps.js';
+export { hpfHz };
 
 /** Ganho (dB) de um filtro "bell/peaking" em uma frequência. */
 function bellDb(freqHz, centerHz, gainDb, q) {
@@ -11,27 +12,39 @@ function bellDb(freqHz, centerHz, gainDb, q) {
   return gainDb * Math.exp(-(x * x) / 2);
 }
 
-/** Ganho (dB) de um high-pass ~12 dB/oitava abaixo do corte. */
-function hpfDb(freqHz, cutoffHz) {
-  if (freqHz >= cutoffHz) return 0;
-  return Math.max(-36, 12 * Math.log2(freqHz / cutoffHz));
+/** Corte de graves/agudos 12 dB/oitava (2ª ordem): 0 dB longe do corte, -3 dB no corte. */
+function cutDb(freqHz, cutoffHz, high) {
+  const r = high ? freqHz / cutoffHz : cutoffHz / freqHz;
+  return Math.max(-40, -10 * Math.log10(1 + r * r * r * r));
+}
+const sig = (x) => 1 / (1 + Math.exp(-x));
+
+/** Tipos de banda da X-Air: 0 Lo-Cut, 1 Lo-Shelf, 2 PEQ, 3 VEQ, 4 Hi-Shelf, 5 Hi-Cut. */
+export const EQ_TYPES = ['Lo-Cut', 'Lo-Shelf', 'PEQ', 'VEQ', 'Hi-Shelf', 'Hi-Cut'];
+export const isCutType = (t) => t === 0 || t === 5;
+
+/** Ganho (dB) de UMA banda numa frequência, conforme o tipo. */
+export function bandDb(band, freqHz) {
+  const fc = eqFreqHz(band.f), g = eqGainDb(band.g), t = Math.round(band.type == null ? 2 : band.type);
+  const oct = Math.log2(freqHz / fc);
+  switch (t) {
+    case 0: return cutDb(freqHz, fc, false);
+    case 5: return cutDb(freqHz, fc, true);
+    case 1: return g * (1 - sig(oct * 3));
+    case 4: return g * sig(oct * 3);
+    case 3: return bellDb(freqHz, fc, g, eqQ(band.q) * (1 + Math.abs(g) / 15)); // VEQ: estreita quanto mais ganho
+    default: return bellDb(freqHz, fc, g, eqQ(band.q));
+  }
 }
 
 /**
  * Curva de EQ total (dB) de um canal numa dada frequência.
- * @param {object} ch  objeto com bandas {f,g,q} (0..1), eqOn, hpOn, hpf
+ * @param {object} ch  objeto com bandas {f,g,q,type} (0..1), eqOn, hpOn, hpf
  */
 export function channelEqDb(ch, freqHz) {
-  if (!ch.eqOn) return 0;
   let db = 0;
-  for (const band of ch.bands) {
-    db += bellDb(freqHz, eqFreqHz(band.f), eqGainDb(band.g), eqQ(band.q));
-  }
-  if (ch.hpOn) {
-    // hpf 0..1 -> 20..400 Hz aprox.
-    const cut = 20 * Math.pow(20, ch.hpf);
-    db += hpfDb(freqHz, cut);
-  }
+  if (ch.eqOn) for (const band of ch.bands) db += bandDb(band, freqHz);
+  if (ch.hpOn) db += cutDb(freqHz, hpfHz(ch.hpf), false); // o low cut é do pré-amp: vale com o EQ desligado
   return db;
 }
 

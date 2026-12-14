@@ -954,3 +954,32 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 .acc-btn{flex:none;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:700;color:var(--h-accent);background:var(--h-chip);border:1px solid var(--h-card-br)}
 .acc-btn.danger{color:#ff6b6b;background:rgba(255,107,107,.1)}
 .acc-me{flex:none;font-size:12px;font-weight:700;color:var(--h-muted)}
+
+/* ===== Canal: aba GERAL (visão compacta) + tipos de filtro do EQ ===== */
+.dbody.ov{display:block}
+.ov-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.ov-col{min-width:0;padding:10px}
+.ov-title{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:12px;font-weight:800;
+  letter-spacing:1px;padding:2px 2px 8px;border-bottom:1px solid var(--line);margin-bottom:8px;background:none}
+.ov-go{color:var(--muted2);font-size:16px;line-height:1}
+.ov-col .srow{gap:8px;margin:8px 0}
+.ov-col .srow .lbl{width:44px;font-size:11px}
+.ov-col .srow .fader{height:22px}
+.ov-col .srow .val{min-width:48px;font-size:12px}
+.ov-sw{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:8px}
+.ov-sw .sw .knob{width:34px;height:20px}
+.ov-sw .sw .knob::after{width:16px;height:16px}
+.ov-sw .sw.on .knob::after{left:16px}
+.graph.ov-g,.ov-eq .eq-view{height:120px}
+.ov-sends .send-row{margin:5px 0;gap:6px}
+.ov-sends .send-pill,.ov-sends .lbl small{display:none}
+.ov-sends .lbl{width:64px;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ov-sends .val{min-width:40px;font-size:11px}
+.type-btn{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--line2);border-radius:10px;
+  padding:9px 12px;background:var(--bg);color:var(--txt);font-size:14px;font-weight:700}
+.type-btn svg,.type-opt svg{color:var(--cyan);flex:none}
+.type-btn .ov-go{margin-left:auto}
+.type-list{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.type-opt{display:flex;align-items:center;gap:12px;padding:14px 12px;border-radius:12px;border:1px solid var(--line2);
+  background:var(--panel);color:var(--txt);font-size:14px;font-weight:700}
+.type-opt.on{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan) inset}

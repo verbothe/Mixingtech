@@ -10,6 +10,7 @@ import {
   compThrDb, gateThrDb, gateRangeDb, linSet,
 } from './maps.js';
 import { EqView } from './eq-view.js';
+import { EQ_TYPES, isCutType } from './dsp.js';
 import { CHANNELS, BUSES, FX, pad2 } from './model.js';
 import { CustomView } from './scenes.js';
 import { PRESETS, applyPreset } from './presets.js';
@@ -498,11 +499,18 @@ function slider(label, cls, getV, onInput, fmt) {
   return row;
 }
 
+const TYPE_PATHS = [
+  'M2 18 Q10 4 17 4 H38', 'M2 5 H11 C17 5 17 12 23 12 H38', 'M2 14 H11 C15 14 16 3 20 3 C24 3 25 14 29 14 H38',
+  'M2 14 H15 C18 14 18.5 3 20 3 C21.5 3 22 14 25 14 H38', 'M2 12 H17 C23 12 23 5 29 5 H38', 'M2 4 H23 Q30 4 38 18',
+];
+const typeIcon = (t) => `<svg viewBox="0 0 40 20" width="40" height="20"><path d="${TYPE_PATHS[t]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+
 export class ChannelDetail {
   constructor({ state, source, onClose }) {
     this.state = state; this.source = source; this.onClose = onClose;
-    this.ch = 1; this.tab = 'input'; this.band = 1;
+    this.ch = 1; this.tab = 'geral'; this.band = 1;
     this.eqView = new EqView({ state, source });
+    this.eqView.onSelect = (b) => this._selBand(b); // tocar num ponto do gráfico escolhe a banda
 
     this.badge = el('div', { class: 'ch-badge' }, 'CH 1');
     this.titleEl = el('div', { class: 'dtitle' }, 'Canal');
@@ -557,8 +565,8 @@ export class ChannelDetail {
       new ResizeObserver(() => {
         cancelAnimationFrame(raf);
         raf = requestAnimationFrame(() => {
-          if (this._gateCv && this.tab === 'gate') this._drawGate();
-          if (this._compCv && this.tab === 'comp') this._drawComp();
+          if (this._gateCv) this._drawGate();
+          if (this._compCv) this._drawComp();
         });
       }).observe(this.bodyEl);
     }
@@ -597,8 +605,8 @@ export class ChannelDetail {
     this.kind = 'ch'; this.ch = c; this.prefix = `/ch/${pad2(c)}`; this.nBands = 4;
     this.eqView.setChannel(c);
     this.presetBtn.style.display = ''; this.prevBtn.style.display = ''; this.nextBtn.style.display = '';
-    this._renderTabs([['input', 'INPUT'], ['eq', 'EQ'], ['gate', 'GATE'], ['comp', 'COMP'], ['sends', 'SENDS']]);
-    if (!this.tabEls[this.tab]) this.tab = 'input';
+    this._renderTabs([['geral', 'GERAL'], ['input', 'INPUT'], ['eq', 'EQ'], ['gate', 'GATE'], ['comp', 'COMP'], ['sends', 'SENDS']]);
+    if (!this.tabEls[this.tab]) this.tab = 'geral';
     this.setTab(this.tab); this.refresh();
   }
 
@@ -667,12 +675,50 @@ export class ChannelDetail {
     for (const k of Object.keys(this.tabEls)) this.tabEls[k].classList.toggle('active', k === t);
     this.bodyEl.innerHTML = '';
     this.bodyEl.scrollTop = 0;
+    this.bodyEl.classList.toggle('ov', t === 'geral');
     this._gateCv = null; this._compCv = null; // serão recriados pela aba que precisar
-    const build = { main: this._buildMain, input: this._buildInput, eq: this._buildEq, gate: this._buildGate, comp: this._buildComp, sends: this._buildSends }[t];
+    // campos das abas antigas apontariam para elementos fora da tela
+    for (const k of ['gainRow', 'eqOnSw', 'gateOnSw', 'compOnSw', 'sendRows', 'gThrs', 'gRng', 'cThrs', 'cRatio', 'freqRow', 'ovSw']) this[k] = null;
+    const build = { geral: this._buildGeral, main: this._buildMain, input: this._buildInput, eq: this._buildEq, gate: this._buildGate, comp: this._buildComp, sends: this._buildSends }[t];
     const nodes = build.call(this);
     (Array.isArray(nodes) ? nodes : [nodes]).forEach((n) => this.bodyEl.append(n));
     this.refresh();
     requestAnimationFrame(() => { if (this._gateCv) this._drawGate(); if (this._compCv) this._drawComp(); });
+  }
+
+  // ---------------- GERAL (visão compacta, tudo do canal numa tela) ----------------
+  _buildGeral() {
+    const col = (title, tab, color, kids) => el('div', { class: 'section ov-col' }, [
+      el('button', { class: 'ov-title', style: { color }, onclick: () => this.setTab(tab) }, [el('span', {}, title), el('span', { class: 'ov-go' }, '›')]),
+      ...kids,
+    ]);
+    const tg = (label, addr, inv) => sw(label, () => !!this.state.get(addr, inv ? 1 : 0), (v) => this.source.send(addr, [{ i: v ? 1 : 0 }]));
+    const odd = this.ch % 2 === 1 ? this.ch : this.ch - 1;
+    this.linkAddr = `/config/chlink/${odd}-${odd + 1}`;
+    this.ovSw = [
+      tg('+48V', this._ha('/phantom')), tg('Ø', this._a('/preamp/invert')), tg('LINK', this.linkAddr),
+      tg('GATE', this._a('/gate/on')), tg('EQ', this._a('/eq/on'), true), tg('LOW CUT', this._a('/preamp/hpon')), tg('COMP', this._a('/dyn/on')),
+    ];
+    const [v48, ph, lk, gOn, eqOn, lcOn, cOn] = this.ovSw;
+    this.gainRow = slider('GAIN', '', () => this.state.get(this._ha('/gain'), 0.3), (v) => this.source.send(this._ha('/gain'), [{ f: v }]), fmtGain);
+    this.gThrs = slider('THR', 'green', () => this.state.get(this._a('/gate/thr'), 0.35), (v) => this.source.send(this._a('/gate/thr'), [{ f: v }]), fmtGateThr);
+    this.gRng = slider('RANGE', 'green', () => this.state.get(this._a('/gate/range'), 0.6), (v) => this.source.send(this._a('/gate/range'), [{ f: v }]), fmtGateRange);
+    this.cThrs = slider('THR', 'purple', () => this.state.get(this._a('/dyn/thr'), 0.5), (v) => this.source.send(this._a('/dyn/thr'), [{ f: v }]), fmtCompThr);
+    const N = RATIOS.length - 1;
+    this.cRatio = slider('RATIO', 'purple', () => this.state.get(this._a('/dyn/ratio'), 3) / N, (v) => this.source.send(this._a('/dyn/ratio'), [{ i: Math.round(v * N) }]), (v) => fmtRatio(Math.round(v * N)));
+    this._gateCv = el('canvas', {}); this._compCv = el('canvas', {});
+    this._bindGraph(this._gateCv, (W, H) => this._gateHandles(W, H), (id, x, y, W, H) => this._gateDrag(id, x, y, W, H), () => this._drawGate());
+    this._bindGraph(this._compCv, (W, H) => this._compHandles(W, H), (id, x, y, W, H) => this._compDrag(id, x, y, W, H), () => this._drawComp());
+    this.eqView.sel = null;
+    const sends = this._buildSends(); sends.className = 'ov-sends';
+    sends.firstChild.remove(); // tira o título longo; a coluna já tem o seu
+    return el('div', { class: 'ov-grid span2' }, [
+      col('ENTRADA', 'input', 'var(--cyan)', [this.gainRow, el('div', { class: 'ov-sw' }, [v48, ph, lk])]),
+      col('GATE', 'gate', 'var(--green)', [el('div', { class: 'graph ov-g' }, [this._gateCv]), this.gThrs, this.gRng, el('div', { class: 'ov-sw' }, [gOn])]),
+      col('EQ', 'eq', '#eab308', [el('div', { class: 'ov-eq' }, [this.eqView.el]), el('div', { class: 'ov-sw' }, [eqOn, lcOn])]),
+      col('COMP', 'comp', 'var(--purple)', [el('div', { class: 'graph ov-g' }, [this._compCv]), this.cThrs, this.cRatio, el('div', { class: 'ov-sw' }, [cOn])]),
+      col('ENVIOS', 'sends', 'var(--txt)', [sends]),
+    ]);
   }
 
   // ---------------- MAIN (master) ----------------
@@ -745,14 +791,18 @@ export class ChannelDetail {
     if (!bandList.includes(this.band)) this.band = this.kind === 'ch' ? 'hp' : 1;
     this.bandTabs = {};
     const bandRow = el('div', { class: 'band-tabs' }, bandList.map((b) => {
-      const btn = el('button', { class: 'band-tab', style: { color: this._bandColor(b) }, onclick: () => this._selBand(b) }, b === 'hp' ? 'HPF' : String(b));
+      const btn = el('button', { class: 'band-tab', style: { color: this._bandColor(b) }, onclick: () => this._selBand(b) }, b === 'hp' ? 'LOW CUT' : String(b));
       this.bandTabs[b] = btn; return btn;
     }));
 
-    this.freqRow = slider('FREQ', '', () => this._bandGet('f'), (v) => this._bandSet('f', v), (v) => this.band === 'hp' ? (20 * Math.pow(20, v)).toFixed(0) + 'Hz' : fmtHz(v) + 'Hz');
+    this.freqRow = slider('FREQ', '', () => this._bandGet('f'), (v) => this._bandSet('f', v), (v) => this.band === 'hp' ? fmtHpf(v) : fmtHz(v) + 'Hz');
     this.gainRowEq = slider('GAIN', '', () => this._bandGet('g'), (v) => this._bandSet('g', v), (v) => ((v - 0.5) * 30 >= 0 ? '+' : '') + ((v - 0.5) * 30).toFixed(1) + 'dB');
     this.qRow = slider('Q', '', () => this._bandGet('q'), (v) => this._bandSet('q', v), (v) => (10 * Math.pow(0.03, v)).toFixed(1));
-    this.typeSeg = seg([{ v: 'bell', t: 'BELL' }, { v: 'shelf', t: 'SHELF' }], () => this._bandType(), (v) => this._setBandType(v), true);
+    // tipo do filtro da banda (abre a lista dos 6) ou, no LOW CUT, liga/desliga
+    this.typeBtn = el('button', { class: 'type-btn', onclick: () => this._openTypes() });
+    this.typeBtn.refresh = () => { const t = this._bandType(); this.typeBtn.innerHTML = `${typeIcon(t)}<span>${EQ_TYPES[t]}</span><span class="ov-go">›</span>`; };
+    this.lcSw = sw('LOW CUT', () => !!this.state.get(this._a('/preamp/hpon'), 0), (v) => this.source.send(this._a('/preamp/hpon'), [{ i: v ? 1 : 0 }]));
+    this.typeLbl = el('div', { class: 'lbl-top', style: { marginTop: '10px' } }, 'TIPO');
 
     const headKids = [el('span', { class: 'st' }, this.nBands >= 6 ? 'HexaCurve EQ' : 'QuadCurve EQ'), this.eqOnSw];
     if (this.kind === 'ch') headKids.push(el('button', { class: 'reset-btn fb', onclick: () => this._antiFeedback() }, '🎯 Microfonia'));
@@ -763,7 +813,7 @@ export class ChannelDetail {
     ]);
     const ctrlSec = el('div', { class: 'section' }, [
       bandRow, this.freqRow, this.gainRowEq, this.qRow,
-      el('div', { class: 'lbl-top', style: { marginTop: '10px' } }, 'TIPO'), this.typeSeg,
+      this.typeLbl, this.typeBtn, this.lcSw,
     ]);
     this._selBand(this.band);
     return [graphSec, ctrlSec];
@@ -798,14 +848,35 @@ export class ChannelDetail {
     if (this.band === 'hp') { if (p === 'f') this.source.send(this._a('/preamp/hpf'), [{ f: v }]); return; }
     this.source.send(this._a(`/eq/${this.band}/${p}`), [{ f: v }]);
   }
-  _bandType() { return this.band === 'hp' ? 'bell' : (this.state.get(this._a(`/eq/${this.band}/type`), 0) >= 0.5 ? 'shelf' : 'bell'); }
-  _setBandType(v) { if (this.band !== 'hp') this.source.send(this._a(`/eq/${this.band}/type`), [{ f: v === 'shelf' ? 1 : 0 }]); }
+  // tipo na mesa é inteiro: 0 Lo-Cut, 1 Lo-Shelf, 2 PEQ, 3 VEQ, 4 Hi-Shelf, 5 Hi-Cut
+  _bandType() { return this.band === 'hp' ? 2 : Math.max(0, Math.min(5, Math.round(this.state.get(this._a(`/eq/${this.band}/type`), 2)))); }
+  _setBandType(t) { if (this.band !== 'hp') { this.source.send(this._a(`/eq/${this.band}/type`), [{ i: t }]); this._selBand(this.band); this.eqView.draw(); } }
+  _openTypes() {
+    const close = () => { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    const cur = this._bandType();
+    // mesma ordem da mesa: dos agudos para os graves
+    const list = el('div', { class: 'type-list' }, [5, 4, 3, 2, 1, 0].map((t) =>
+      el('button', { class: 'type-opt' + (t === cur ? ' on' : ''), onclick: () => { this._setBandType(t); close(); } }, [
+        el('span', { html: typeIcon(t) }), el('span', {}, EQ_TYPES[t]),
+      ])));
+    const sheet = el('div', { class: 'cv-sheet' }, [
+      el('div', { class: 'cv-head' }, [el('b', {}, `Tipo do filtro — banda ${this.band}`), el('button', { class: 'cv-x', onclick: close }, '✕')]),
+      list,
+    ]);
+    const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
+    document.body.append(ov);
+  }
   _selBand(b) {
     this.band = b;
-    for (const k of Object.keys(this.bandTabs)) this.bandTabs[k].classList.toggle('active', String(k) === String(b));
-    const isHp = b === 'hp';
-    this.gainRowEq.style.display = isHp ? 'none' : '';
-    this.qRow.style.display = isHp ? 'none' : '';
+    for (const k of Object.keys(this.bandTabs || {})) this.bandTabs[k].classList.toggle('active', String(k) === String(b));
+    this.eqView.sel = b;
+    if (!this.freqRow) return; // aba GERAL: só destaca o ponto
+    const isHp = b === 'hp', t = this._bandType();
+    // corte: só frequência; shelf: sem Q (como na mesa)
+    this.gainRowEq.style.display = isHp || isCutType(t) ? 'none' : '';
+    this.qRow.style.display = isHp || isCutType(t) || t === 1 || t === 4 ? 'none' : '';
+    this.typeLbl.style.display = this.typeBtn.style.display = isHp ? 'none' : '';
+    this.lcSw.style.display = isHp ? '' : 'none';
     // cor dos sliders conforme banda
     const col = b === 'hp' ? 'var(--cyan)' : this._bandColor(b);
     for (const r of [this.freqRow, this.gainRowEq, this.qRow]) r.querySelector('.fader-fill').style.background = col;
@@ -815,7 +886,7 @@ export class ChannelDetail {
     if (!this.freqRow) return;
     this.freqRow.refresh(this._bandGet('f'));
     if (this.band !== 'hp') { this.gainRowEq.refresh(this._bandGet('g')); this.qRow.refresh(this._bandGet('q')); }
-    if (this.typeSeg) this.typeSeg.refresh();
+    if (this.typeBtn) { this.typeBtn.refresh(); this.lcSw.refresh(); }
   }
 
   // ---------------- GATE ----------------
@@ -1064,7 +1135,18 @@ export class ChannelDetail {
     this.footFader.set(fader); this.footDb.textContent = fmtDb(fader) + ' dB';
     this.footMute.classList.toggle('on', !on);
 
-    if (this.tab === 'main' && this.mMute) {
+    if (this.tab === 'geral' && this.ovSw) {
+      for (const b of this.ovSw) b.refresh();
+      this.gainRow.refresh(this.state.get(this._ha('/gain'), 0.3));
+      this.gThrs.refresh(this.state.get(this._a('/gate/thr'), 0.35));
+      this.gRng.refresh(this.state.get(this._a('/gate/range'), 0.6));
+      this.cThrs.refresh(this.state.get(this._a('/dyn/thr'), 0.5));
+      this.cRatio.refresh(this.state.get(this._a('/dyn/ratio'), 3) / (RATIOS.length - 1));
+      for (const { n, set } of this.sendRows) set(this.state.get(this._a(`/mix/${pad2(n)}/level`), n <= BUSES ? 0.4 : 0.3));
+      if (this._gateCv) this._drawGate();
+      if (this._compCv) this._drawComp();
+      this.eqView.draw();
+    } else if (this.tab === 'main' && this.mMute) {
       this.mMute.refresh(); this.mMono.refresh();
     } else if (this.tab === 'input' && this.gainRow) {
       this.gainRow.refresh(this.state.get(this._ha('/gain'), 0.3));
@@ -1107,7 +1189,7 @@ export class ChannelDetail {
 
   setRta(rta) { this.eqView.setRta(rta); }
   draw() {
-    if (this.tab === 'eq') this.eqView.draw();
+    if (this.tab === 'eq' || this.tab === 'geral') this.eqView.draw();
     else if (this.tab === 'input' && this.inMeter) { this.inMeter.setLevel(this._inLvl || 0); this.inMeter.draw(); }
   }
 }
