@@ -180,35 +180,8 @@ export class MixerView {
       { key: 'master', label: 'MASTER', kind: 'lr', count: 1 },
     ];
 
-    // ============ trilho lateral de seções (DESKTOP), como no vídeo ============
-    // logo MixingTech no topo + ícones Início/Mixer/Sends/Groups/Routing/Cenas/Studio
-    const sideLogo = el('div', { class: 'ms-logo', title: 'MixingTech' }); sideLogo.innerHTML = MT_MARK;
-    this.sideNav = {};
-    const navDef = [
-      ['home', 'Início', () => this.onHome()],
-      ['mixer', 'Mixer', () => this.setMode('mixer')],
-      ['sends', 'Sends', () => this.setGroup('aux')],
-      ['groups', 'Groups', () => this.setGroup('dca')],
-      ['routing', 'Routing', () => this.onConfig()],
-      ['scenes', 'Cenas', () => this.onScenes()],
-      ['studio', 'Studio', () => this.onConfig()],
-    ];
-    const navKids = navDef.map(([key, label, fn]) => {
-      const ic = el('div', { class: 'msi-ic' }); ic.innerHTML = NAV_ICONS[key];
-      const b = el('button', { class: 'ms-item', title: label, onclick: fn }, [ic, el('span', { class: 'msi-lbl' }, label)]);
-      this.sideNav[key] = b; return b;
-    });
-    this.sideStatus = el('div', { class: 'ms-status' }, [el('span', { class: 'd' }), el('span', { class: 't' }, 'procurando…')]);
-    const sideGear = el('button', { class: 'ms-item ms-gear', title: 'Configurações', onclick: () => this.onConfig() });
-    { const g = el('div', { class: 'msi-ic' }); g.innerHTML = NAV_ICONS.gear; sideGear.append(g, el('span', { class: 'msi-lbl' }, 'Config')); }
-    this.sideEl = el('aside', { class: 'mix-side' }, [
-      sideLogo,
-      el('nav', { class: 'ms-nav' }, navKids),
-      el('div', { class: 'ms-bottom' }, [this.sideStatus, sideGear]),
-    ]);
-
-    // ---- barra de topo da mesa: logo (mobile) • MIXER/FADERS/METERS • status ----
-    const topLogo = el('div', { class: 'mt-logo' }); topLogo.innerHTML = MT_MARK;
+    // ---- barra de topo da mesa: logo (= Início) • MIXER/FADERS/METERS • status ----
+    const topLogo = el('button', { class: 'mt-logo', title: 'Início', onclick: () => this.onHome() }); topLogo.innerHTML = MT_MARK;
     this.topStatus = el('div', { class: 'mt-status' }, [el('span', { class: 'd' }), el('span', { class: 't' }, 'procurando…')]);
     const topScenes = el('button', { class: 'mt-ico', title: 'Cenas', onclick: () => this.onScenes() });
     topScenes.innerHTML = NAV_ICONS.scenes;
@@ -259,7 +232,7 @@ export class MixerView {
 
     this.stripsEl = el('div', { class: 'mixer-strips' });
     this.mainEl = el('div', { class: 'mix-main' }, [this.mixTop, this.spillBar, this.stripsEl]);
-    this.el = el('div', { class: 'mixer' }, [this.sideEl, this.mainEl]);
+    this.el = el('div', { class: 'mixer' }, [this.mainEl]);
 
     // layout de console (faders VERTICAIS) em qualquer orientação; na
     // paisagem cabem mais tiras lado a lado. (igual ao AX Control)
@@ -352,7 +325,7 @@ export class MixerView {
 
   setStatus(ok, text) {
     const t = text || (ok ? 'Conectado' : 'procurando…');
-    for (const s of [this.sideStatus, this.topStatus]) {
+    for (const s of [this.topStatus]) {
       s.classList.toggle('ok', !!ok);
       s.querySelector('.t').textContent = t;
     }
@@ -368,12 +341,6 @@ export class MixerView {
     this.el.classList.toggle('mode-faders', m === 'faders');
     this.el.classList.toggle('mode-meters', m === 'meters');
     for (const k of Object.keys(this.modeBtns)) this.modeBtns[k].classList.toggle('active', k === m);
-    // Mixer na barra lateral fica ativo quando estamos vendo a mesa
-    if (this.sideNav) {
-      this.sideNav.mixer.classList.add('active');
-      this.sideNav.sends.classList.toggle('active', this.group === 'aux');
-      this.sideNav.groups.classList.toggle('active', this.group === 'dca');
-    }
   }
 
   /** Lista de tiras a exibir: {kind, index, pairLabel}. */

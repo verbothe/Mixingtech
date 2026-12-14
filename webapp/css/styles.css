@@ -305,13 +305,10 @@ select.field{appearance:none;-webkit-appearance:none;background-image:none}
 .mix-tab.active::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:2px;background:var(--cyan)}
 .mix-tab.plus{color:var(--muted2);font-size:18px;font-weight:600;padding:6px 12px}
 
-/* responsivo: celular esconde a barra lateral e usa a logo no topo */
-.mixer .mt-head .mt-logo,.mixer .mt-head .mt-title{display:none}
+.mixer .mt-head .mt-logo{background:none;border:0;cursor:pointer;padding:0}
+/* responsivo: no celular as abas MIXER/FADERS/METERS caem para a 2ª linha */
 @media (max-width:860px){
-  .mix-side{display:none}
   .mixer .mt-head{flex-wrap:wrap}
-  .mixer .mt-head .mt-logo{display:flex}
-  .mixer .mt-head .mt-title{display:block}
   .mix-modes{order:9;width:100%;margin:8px 0 0;justify-content:center}
   .mix-modes .mode-tab{flex:1;padding:8px 10px;text-align:center}
 }
