@@ -742,6 +742,7 @@ export class ChannelDetail {
     this.bodyEl.innerHTML = '';
     this.bodyEl.scrollTop = 0;
     this.bodyEl.classList.toggle('ov', t === 'geral');
+    this.bodyEl.classList.toggle('eqmode', t === 'eq');
     this._gateCv = null; this._compCv = null; // serão recriados pela aba que precisar
     this.refs = []; // controles extras (grupos, insert) atualizados em refresh()
     this._revCv = null;
@@ -1036,21 +1037,26 @@ export class ChannelDetail {
     this.typeBtn = el('button', { class: 'type-btn', onclick: () => this._openTypes() });
     this.typeBtn.refresh = () => { const t = this._bandType(); this.typeBtn.innerHTML = `${typeIcon(t)}<span>${EQ_TYPES[t]}</span><span class="ov-go">›</span>`; };
     this.lcSw = sw('LOW CUT', () => !!this.state.get(this._a('/preamp/hpon'), 0), (v) => this.source.send(this._a('/preamp/hpon'), [{ i: v ? 1 : 0 }]));
-    this.typeLbl = el('div', { class: 'lbl-top', style: { marginTop: '10px' } }, 'TIPO');
 
-    const headKids = [el('span', { class: 'st' }, this.nBands >= 6 ? 'HexaCurve EQ' : 'QuadCurve EQ'), this.eqOnSw];
-    if (this.kind === 'ch') headKids.push(el('button', { class: 'reset-btn fb', onclick: () => this._antiFeedback() }, '🎯 Microfonia'));
-    headKids.push(reset);
-    const graphSec = el('div', { class: 'section' }, [
-      el('div', { class: 'section-head' }, headKids),
-      this.eqView.el,
+    // layout grande: gráfico ocupa a tela; comandos numa coluna estreita e numa barra embaixo
+    const sideKids = [el('div', { class: 'eqb-name' }, this.nBands >= 6 ? 'HexaCurve EQ' : 'QuadCurve EQ'), this.eqOnSw];
+    if (this.kind === 'ch') sideKids.push(el('button', { class: 'reset-btn fb', onclick: () => this._antiFeedback() }, '🎯 Microfonia'));
+    sideKids.push(reset);
+    const stepBand = (d) => { const i = bandList.indexOf(this.band); this._selBand(bandList[(i + d + bandList.length) % bandList.length]); this.eqView.draw(); };
+    const bar = el('div', { class: 'eqb-bar' }, [
+      el('div', { class: 'eqb-nav' }, [
+        el('button', { class: 'eqb-arrow', 'aria-label': 'Banda anterior', onclick: () => stepBand(-1) }, '‹'),
+        bandRow,
+        el('button', { class: 'eqb-arrow', 'aria-label': 'Próxima banda', onclick: () => stepBand(1) }, '›'),
+      ]),
+      el('div', { class: 'eqb-ctl' }, [this.typeBtn, this.lcSw, this.freqRow, this.gainRowEq, this.qRow]),
     ]);
-    const ctrlSec = el('div', { class: 'section' }, [
-      bandRow, this.freqRow, this.gainRowEq, this.qRow,
-      this.typeLbl, this.typeBtn, this.lcSw,
-    ]);
+    this.typeLbl = el('span'); // compat com _selBand (o rótulo TIPO saiu: o botão já diz o tipo)
     this._selBand(this.band);
-    return [graphSec, ctrlSec];
+    return el('div', { class: 'section span2 eq-big' }, [
+      el('div', { class: 'eqb-side' }, sideKids),
+      el('div', { class: 'eqb-main' }, [this.eqView.el, bar]),
+    ]);
   }
   _eqReset() { for (let b = 1; b <= this.nBands; b++) { this.source.send(this._e(`/eq/${b}/g`), [{ f: 0.5 }]); } this.refresh(); }
   _antiFeedback() {

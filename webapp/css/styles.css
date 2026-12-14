@@ -1185,3 +1185,30 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 .fx-opt{display:flex;flex-direction:column;gap:2px}
 .fx-opt small{font-size:10.5px;color:var(--muted);font-weight:600}
 @media (max-width:540px), (max-height:540px){ .graph.fx-rev{height:100px} }
+
+/* ===== EQ grande: gráfico ocupa a tela, para ajuste fino ===== */
+.dbody.eqmode{display:flex!important;flex-direction:column}
+.eq-big{flex:1;min-height:0;display:flex;gap:8px;padding:8px}
+.eqb-side{flex:none;width:96px;display:flex;flex-direction:column;gap:8px}
+.eqb-side .reset-btn{width:100%}
+.eqb-name{font-size:11px;font-weight:800;letter-spacing:.6px;color:var(--muted)}
+.eqb-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
+.eqb-main .eq-view{flex:1;height:auto;min-height:170px}
+.eqb-bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.eqb-nav{display:flex;align-items:center;gap:4px;flex:none}
+.eqb-nav .band-tabs{flex-wrap:nowrap;gap:4px}
+.eqb-nav .band-tab{flex:none;min-width:30px;padding:5px 7px;font-size:11.5px}
+.eqb-arrow{width:30px;height:30px;border-radius:7px;border:1px solid var(--line2);background:var(--bg);color:#fff;font-size:20px;line-height:1}
+.eqb-ctl{flex:1;min-width:240px;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px}
+.eqb-ctl .type-btn{width:auto;flex:none;padding:5px 10px}
+.eqb-ctl .srow{flex:1 1 150px;margin:3px 0}
+.eqb-ctl .srow .lbl{width:auto;min-width:30px}
+/* em pé: comandos da lateral viram uma linha em cima do gráfico */
+@media (orientation:portrait){
+  .eq-big{flex-direction:column}
+  .eqb-side{width:auto;flex-direction:row;align-items:center;flex-wrap:wrap}
+  .eqb-side .reset-btn{width:auto}
+  .eqb-name{margin-right:auto}
+  .eqb-ctl .srow{flex-basis:100%}
+}
+@media (orientation:landscape){ .eqb-ctl .srow{flex:1 1 105px;gap:5px} .eqb-ctl .srow .val{min-width:46px} }
