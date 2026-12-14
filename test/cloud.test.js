@@ -49,3 +49,17 @@ test('sync: envia o local, puxa o mais novo, renova o token', async () => {
   assert.strictEqual(await Cloud.sync(() => ({}), () => {}), null);
   assert.strictEqual(Cloud.on(), false);
 });
+
+test('conta bloqueada: o Supabase recusa renovar e o app fica sabendo', async () => {
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+  const { Cloud } = await load();
+  localStorage.setItem('mt.op.cloud', JSON.stringify({ at: 'x', rt: 'r', exp: 0, sub: 'u1' }));
+  globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => '{"error_code":"user_banned","msg":"User is banned"}' });
+  assert.strictEqual(await Cloud.blocked(), true);
+  localStorage.setItem('mt.cloud.banned', 'false'); localStorage.setItem('mt.op.cloud', JSON.stringify({ at: 'ok', rt: 'r', exp: Date.now() / 1000 + 3600, sub: 'u1' }));
+  globalThis.fetch = async (url) => ({ ok: true, json: async () => url.includes('mt_am_blocked') });
+  assert.strictEqual(await Cloud.blocked(), true, 'pergunta ao Supabase com o token ainda válido');
+  globalThis.fetch = async () => ({ ok: true, json: async () => false });
+  assert.strictEqual(await Cloud.blocked(), false);
+});

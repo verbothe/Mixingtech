@@ -48,7 +48,7 @@ export function hashPw(pw, salt) {
 }
 
 const KA = 'mt.op.account', KS = 'mt.op.session';
-const CLOUD_KEYS = ['mt.op.cloud', 'mt.cloud.admin', 'mt.cloud.room', 'mt.cloud.localAt']; // ver cloud.js
+const CLOUD_KEYS = ['mt.op.cloud', 'mt.cloud.admin', 'mt.cloud.room', 'mt.cloud.localAt', 'mt.cloud.banned']; // ver cloud.js
 // Login com Google passa pelo Supabase Auth (precisa de internet só nessa hora).
 export const OAUTH_BASE = 'https://etbcvjcekcgcrabxmqkt.supabase.co';
 const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } };
@@ -84,7 +84,10 @@ export const Auth = {
   /** Lê a volta do login do Google. null = não é volta de login; {error} = falhou; {ok} = entrou. */
   finishOAuth(hash) {
     const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
-    if (q.get('error')) return { error: q.get('error_description') || q.get('error') };
+    if (q.get('error')) {
+      const why = q.get('error_description') || q.get('error');
+      return { error: /banned/i.test(why) ? 'Seu acesso foi bloqueado pelo administrador.' : why };
+    }
     const tok = q.get('access_token'); if (!tok) return null;
     try {
       // a assinatura não é conferida aqui: isto só libera o modo operador deste aparelho (como a conta local).

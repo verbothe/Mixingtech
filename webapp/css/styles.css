@@ -956,3 +956,9 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 .acc-txt span{color:var(--h-muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acc-txt small{color:var(--h-muted);font-size:12px;opacity:.85}
 .acc-err{color:var(--h-muted);text-align:center}
+.acc-txt{flex:1}
+.acc-row.blocked{opacity:.7}
+.acc-tag{margin-left:8px;padding:2px 8px;border-radius:999px;font-style:normal;font-size:11px;font-weight:700;color:#ff6b6b;background:rgba(255,107,107,.14);vertical-align:middle}
+.acc-btn{flex:none;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:700;color:var(--h-accent);background:var(--h-chip);border:1px solid var(--h-card-br)}
+.acc-btn.danger{color:#ff6b6b;background:rgba(255,107,107,.1)}
+.acc-me{flex:none;font-size:12px;font-weight:700;color:var(--h-muted)}

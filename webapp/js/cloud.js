@@ -18,9 +18,15 @@ export const Cloud = {
   /** Conta administradora? (o Supabase decide; aqui só guardamos a resposta para o menu) */
   isAdmin() { return !!get('mt.cloud.admin'); },
   async checkAdmin() { if (this.on()) { try { set('mt.cloud.admin', (await this.rpc('mt_is_admin')) === true); } catch (_) {} } },
-  async rpc(fn) {
+  /** O administrador bloqueou esta conta? (true também quando o Supabase recusa renovar por bloqueio) */
+  async blocked() {
+    if (get('mt.cloud.banned')) return true;
+    if (!this.on()) return false;
+    try { return (await this.rpc('mt_am_blocked')) === true; } catch (_) { return !!get('mt.cloud.banned'); }
+  },
+  async rpc(fn, args) {
     const t = await this._token(); if (!t) throw new Error('sem conta');
-    const r = await fetch(`${BASE}/rest/v1/rpc/${fn}`, { method: 'POST', body: '{}', headers: { apikey: CLOUD_KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' } });
+    const r = await fetch(`${BASE}/rest/v1/rpc/${fn}`, { method: 'POST', body: JSON.stringify(args || {}), headers: { apikey: CLOUD_KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' } });
     if (!r.ok) throw new Error('nuvem ' + r.status);
     return r.json();
   },
@@ -33,7 +39,13 @@ export const Cloud = {
     const r = await fetch(`${BASE}/auth/v1/token?grant_type=refresh_token`, {
       method: 'POST', headers: { apikey: CLOUD_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: c.rt }),
     });
-    if (!r.ok) { if (r.status === 400 || r.status === 401) set(KC, null); return null; } // sessão do Google acabou: entra de novo
+    if (!r.ok) {
+      if (r.status === 400 || r.status === 401 || r.status === 403) {
+        set(KC, null); // sessão do Google acabou: entra de novo
+        if (/banned/i.test(await Promise.resolve().then(() => r.text()).catch(() => ''))) set('mt.cloud.banned', true);
+      }
+      return null;
+    }
     const j = await r.json();
     set(KC, { at: j.access_token, rt: j.refresh_token, exp: j.expires_at || Date.now() / 1000 + j.expires_in, sub: c.sub });
     return j.access_token;

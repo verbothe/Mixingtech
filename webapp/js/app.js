@@ -11,7 +11,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v47 · 2026-12-14';
+export const APP_VERSION = 'v48 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -127,7 +127,11 @@ class App {
         if (Array.isArray(d.customView)) localStorage.setItem(CustomView._k, JSON.stringify(d.customView));
       } catch (_) {}
     }).then((r) => { if (r === 'pulled') { this._toast('Cenas e mixes da sua conta carregadas'); this._sendBackup(); } return Cloud.checkAdmin(); })
-      .catch(() => {}); // sem rede ou nuvem fora: tenta de novo na próxima mudança ou quando a internet voltar
+      .catch(() => {}) // sem rede ou nuvem fora: tenta de novo na próxima mudança ou quando a internet voltar
+      .then(() => Cloud.blocked()).then((b) => {
+        if (!b || !Auth.session()) return;
+        Auth.logout(); this._showLogin('login'); this._toast('Seu acesso foi bloqueado pelo administrador.');
+      });
   }
   /** Devolve à Ponte os músicos e mixes guardados na conta (ela só acrescenta o que falta). */
   _sendBackup() { const r = Cloud.room(); if (r && this.mode === 'live' && this._inRoom) this._roomSend({ t: 'backup.put', data: r }); }
@@ -145,9 +149,24 @@ class App {
     Cloud.rpc('mt_access_list').then((rows) => {
       if (!list.isConnected) return;
       list.innerHTML = '';
-      list.append(el('div', { class: 'acc-count' }, `${rows.length} ${rows.length === 1 ? 'conta' : 'contas'}`), ...rows.map((u) => el('div', { class: 'acc-row' }, [
+      const me = (Auth.session() || {}).email;
+      const toggle = (u) => {
+        const nm = u.name || u.email;
+        if (!confirm(u.blocked ? `Desbloquear ${nm}? A pessoa volta a poder entrar com o Google.` : `Bloquear ${nm}? A pessoa sai do app e não consegue mais entrar com o Google.`)) return;
+        Cloud.rpc('mt_set_blocked', { target: u.id, blocked: !u.blocked })
+          .then(() => { this._toast(u.blocked ? `${nm} desbloqueado` : `${nm} bloqueado`); if (list.isConnected) this._showAccess(); })
+          .catch(() => this._toast('Não deu para alterar. Confira a internet e tente de novo.'));
+      };
+      const nBlocked = rows.filter((u) => u.blocked).length;
+      list.append(el('div', { class: 'acc-count' }, `${rows.length} ${rows.length === 1 ? 'conta' : 'contas'}` + (nBlocked ? ` · ${nBlocked} bloqueada${nBlocked > 1 ? 's' : ''}` : '')), ...rows.map((u) => el('div', { class: 'acc-row' + (u.blocked ? ' blocked' : '') }, [
         el('div', { class: 'acc-av' }, String(u.name || u.email || '?').trim().charAt(0).toUpperCase()),
-        el('div', { class: 'acc-txt' }, [el('b', {}, u.name || u.email || '—'), el('span', {}, u.email || ''), el('small', {}, `Último acesso: ${when(u.last_sign_in_at)} · conta desde ${when(u.created_at).slice(0, 8)}`)]),
+        el('div', { class: 'acc-txt' }, [
+          el('b', {}, [u.name || u.email || '—', u.blocked ? el('em', { class: 'acc-tag' }, 'Bloqueado') : null]),
+          el('span', {}, u.email || ''),
+          el('small', {}, `Último acesso: ${when(u.last_sign_in_at)} · conta desde ${when(u.created_at).slice(0, 8)}`),
+        ]),
+        u.email && u.email === me ? el('span', { class: 'acc-me' }, 'Você')
+          : (u.id ? el('button', { class: 'acc-btn' + (u.blocked ? '' : ' danger'), onclick: () => toggle(u) }, u.blocked ? 'Desbloquear' : 'Bloquear') : null),
       ])));
     }).catch(() => { if (list.isConnected) { list.innerHTML = ''; list.append(el('p', { class: 'acc-err' }, 'Não deu para carregar os acessos. Confira a internet e tente de novo.')); } });
   }
