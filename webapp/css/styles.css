@@ -1372,3 +1372,23 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 .qp-chs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
 .qp-ch{height:44px;border-radius:9px;background:var(--panel);border:1px solid var(--line2);color:var(--txt);font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px}
 .qp-ch.on{background:#3a0d0d;border-color:var(--red);color:#fecaca}
+
+/* ---- v64: deitado, MIX/AUX e camadas numa coluna à direita (como console) ---- */
+.mix-side{display:none}
+.mixer.side .mix-side{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:6px;width:min(220px,26vw);padding:6px 6px calc(6px + env(safe-area-inset-bottom));
+  padding-right:calc(6px + env(safe-area-inset-right));background:var(--bg);border-left:1px solid var(--line);min-height:0}
+.mixer.side .mix-tabrow{display:none}
+.mixer.side .mix-side .mix-modes,.mixer.side .mix-side .mix-tabs{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;border:0;background:none;
+  overflow-x:hidden;overflow-y:auto;min-height:0;-webkit-mask-image:none;mask-image:none;scroll-snap-type:y proximity}
+.mixer.side .mix-side .mode-tab,.mixer.side .mix-side .mix-tab{flex:none;width:100%;min-height:50px;padding:6px 4px;border-radius:9px;
+  background:var(--panel);border:1px solid var(--line2);color:var(--txt);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-size:12.5px;font-weight:700;letter-spacing:.3px;text-align:center;white-space:normal;line-height:1.15;position:relative;scroll-snap-align:start}
+.mixer.side .mix-side .mode-tab small{font-size:10px;max-width:100%}
+.mixer.side .mix-side .mode-tab.main{position:static;box-shadow:none}
+.mixer.side .mix-side .mode-tab.main.active{background:var(--cyan);border-color:var(--cyan);color:#06182e}
+.mixer.side .mix-side .mode-tab.active:not(.main){background:var(--orange);border-color:var(--orange);color:#1c0e00}
+.mixer.side .mix-side .mix-tab.active{border-color:var(--cyan);color:var(--cyan);box-shadow:inset 0 0 0 1px var(--cyan)}
+.mixer.side .mix-side .mix-tab.active::after{display:none}
+.mixer.side .mix-side .mix-sep{display:none}
+.mixer.side .mix-side .mix-tab.plus{font-size:20px;min-height:40px;color:var(--muted)}
+.mixer.side .mt-head{padding-top:6px;padding-bottom:6px}

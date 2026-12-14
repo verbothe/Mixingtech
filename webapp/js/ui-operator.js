@@ -287,21 +287,29 @@ export class MixerView {
     }
     this.muteBar = el('div', { class: 'mute-groups' }, mgKids);
 
-    this.mixTop = el('div', { class: 'mix-top' }, [
-      el('div', { class: 'mt-head' }, [
-        topLogo, el('div', { class: 'mt-title' }, 'Mesa'),
-        this.modeTabsEl,
-        this.topStatus, topQuick, topScenes, topMon, topGear,
-      ]),
-      el('div', { class: 'mix-tabrow' }, [this.topTabsEl]), // Mute Groups saíram do topo: mais espaço para as abas e a barra MIX
+    const head = el('div', { class: 'mt-head' }, [
+      topLogo, el('div', { class: 'mt-title' }, 'Mesa'),
+      this.modeTabsEl,
+      this.topStatus, topQuick, topScenes, topMon, topGear,
     ]);
+    const tabrow = el('div', { class: 'mix-tabrow' }, [this.topTabsEl]);
+    this.mixTop = el('div', { class: 'mix-top' }, [head, tabrow]);
 
     // banner do DCA Spill (fica entre o cabeçalho e as tiras)
     this.spillBar = el('div', { class: 'spill-banner', style: { display: 'none' } });
 
     this.stripsEl = el('div', { class: 'mixer-strips' });
     this.mainEl = el('div', { class: 'mix-main' }, [this.mixTop, this.spillBar, this.stripsEl]);
-    this.el = el('div', { class: 'mixer' }, [this.mainEl]);
+    // deitado: barra MIX e camadas numa coluna à direita (o topo fica só com logo e ícones)
+    this.sideEl = el('aside', { class: 'mix-side', 'aria-label': 'Mix e camadas' });
+    this.el = el('div', { class: 'mixer' }, [this.mainEl, this.sideEl]);
+    const mq = matchMedia('(orientation: landscape) and (min-width: 560px)');
+    const place = () => {
+      if (mq.matches) this.sideEl.replaceChildren(this.modeTabsEl, this.topTabsEl);
+      else { head.insertBefore(this.modeTabsEl, this.topStatus); tabrow.replaceChildren(this.topTabsEl); }
+      this.el.classList.toggle('side', mq.matches);
+    };
+    mq.addEventListener('change', place); place();
 
     // layout de console (faders VERTICAIS) em qualquer orientação; na
     // paisagem cabem mais tiras lado a lado. (igual ao AX Control)
