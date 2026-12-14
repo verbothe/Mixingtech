@@ -337,8 +337,31 @@ class RoomManager {
     if (!m || !m.musicianId) return { ok: false, reason: 'no-musician' };
     const ok = (entries || []).filter((e) => e && this.authorizeOsc(connId, e.address)).slice(0, 200);
     this.settings.presets[m.musicianId] = { bus: m.fone, entries: ok, updatedAt: Date.now() };
-    this._save();
+    this._emitRoster(); // o operador fica sabendo (e guarda a cópia na conta dele)
     return { ok: true, count: ok.length };
+  }
+
+  // ---- cópia na conta do operador (músicos + mixes) -----------------------
+  exportBackup() {
+    const { musicians, presets, names } = this.settings;
+    return JSON.parse(JSON.stringify({ musicians, presets, names }));
+  }
+  /** Traz de volta só o que falta aqui (ou mix mais nova). O recall reautoriza cada endereço. */
+  importBackup(b) {
+    if (!b || typeof b !== 'object') return { ok: false, count: 0 };
+    let n = 0;
+    for (const [id, m] of Object.entries(b.musicians || {})) {
+      if (!this.settings.musicians[id] && m && m.id === id && typeof m.name === 'string' && m.codeHash && m.salt) { this.settings.musicians[id] = m; n++; }
+    }
+    for (const [id, p] of Object.entries(b.presets || {})) {
+      const cur = this.settings.presets[id];
+      if (this.settings.musicians[id] && p && Array.isArray(p.entries) && (!cur || (p.updatedAt || 0) > (cur.updatedAt || 0))) {
+        this.settings.presets[id] = { bus: p.bus, entries: p.entries.slice(0, 200), updatedAt: p.updatedAt || Date.now() }; n++;
+      }
+    }
+    for (const [k, v] of Object.entries(b.names || {})) if (!(k in this.settings.names) && typeof v === 'string') this.settings.names[k] = v.slice(0, 40);
+    if (n) this._emitRoster();
+    return { ok: true, count: n };
   }
   getPreset(connId) {
     const m = this.members.get(connId);

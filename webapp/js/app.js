@@ -4,13 +4,14 @@ import { makeSource } from './sources.js';
 import { MixerState } from './state.js';
 import { MixerView, ChannelDetail } from './ui-operator.js';
 import { MonitorView } from './ui-monitor.js';
-import { Scenes } from './scenes.js';
+import { Scenes, CustomView } from './scenes.js';
+import { Cloud } from './cloud.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v44 · 2026-12-14';
+export const APP_VERSION = 'v45 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -106,12 +107,30 @@ class App {
     this._installEvent = null;
     this._status = { connected: false };
     this._listenInstall();
+    addEventListener('mt-data', () => { Cloud.touched(); this._cloudSoon(); });
+    addEventListener('online', () => this._cloudSync());
     const back = Auth.finishOAuth(location.hash); // volta do login Google
+    this._cloudSync();
     if (!back) return this._loading('Carregando…', () => this._showRole(), 1500);
     history.replaceState(null, '', location.pathname + location.search);
     if (back.ok) return this._loading('Carregando sua conta…', () => this._showConnect(), 700);
     this._showLogin('login'); this._toast(back.error);
   }
+
+  /* ---- cópia na conta Google (cloud.js): cenas daqui + músicos/mixes da Ponte ---- */
+  _cloudSoon() { clearTimeout(this._cloudT); this._cloudT = setTimeout(() => this._cloudSync(), 2000); }
+  _cloudSync() {
+    if (!Auth.session()) return;
+    Cloud.sync(() => ({ scenes: Scenes.list(), customView: CustomView.get() }), (d) => {
+      try {
+        if (Array.isArray(d.scenes)) localStorage.setItem(Scenes._k, JSON.stringify(d.scenes));
+        if (Array.isArray(d.customView)) localStorage.setItem(CustomView._k, JSON.stringify(d.customView));
+      } catch (_) {}
+    }).then((r) => { if (r === 'pulled') { this._toast('Cenas e mixes da sua conta carregadas'); this._sendBackup(); } })
+      .catch(() => {}); // sem rede ou nuvem fora: tenta de novo na próxima mudança ou quando a internet voltar
+  }
+  /** Devolve à Ponte os músicos e mixes guardados na conta (ela só acrescenta o que falta). */
+  _sendBackup() { const r = Cloud.room(); if (r && this.mode === 'live' && this._inRoom) this._roomSend({ t: 'backup.put', data: r }); }
 
   /** Tela de carregamento (marca + barra). Só segue se ninguém navegou antes. */
   _loading(text, next, ms) {
@@ -488,6 +507,11 @@ class App {
     } else if (m.t === 'roster.state') {
       this._roster = m.roster;
       if (this._inRoom && this._roomTab === 'membros') this._showRoom();
+      if (this.mode === 'live' && Cloud.on()) { clearTimeout(this._bkT); this._bkT = setTimeout(() => this._roomSend({ t: 'backup.get' }), 1500); }
+    } else if (m.t === 'backup.data') {
+      if (JSON.stringify(m.data) !== JSON.stringify(Cloud.room())) { Cloud.touched(m.data); this._cloudSoon(); }
+    } else if (m.t === 'backup.restored') {
+      if (m.count) this._toast('Músicos e mixes da sua conta trazidos para esta Ponte');
     } else if (m.t === 'roster.code') {
       // o código em texto chega UMA vez: mostra para o operador copiar
       this._showGeneratedCode(m.name || '', m.code, !!m.renew);
@@ -565,6 +589,7 @@ class App {
   _enterRoom() {
     this._inRoom = true;
     this._roomSend({ t: 'room.hello', role: 'operator' });
+    if (Cloud.on()) this._sendBackup();
     this._showRoom();
     if (this.mode === 'offline') { try { this.source.snapshot && this.source.snapshot(); } catch (_) {} }
   }

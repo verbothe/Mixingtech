@@ -74,7 +74,7 @@ export const Auth = {
     if (ok) set(KS, 1);
     return ok;
   },
-  logout() { set(KS, null); },
+  logout() { set(KS, null); set('mt.op.cloud', null); },
   /** Abre o login do Google; a volta cai em finishOAuth(location.hash). */
   startOAuth(provider) {
     const back = location.origin + location.pathname;
@@ -86,8 +86,8 @@ export const Auth = {
     if (q.get('error')) return { error: q.get('error_description') || q.get('error') };
     const tok = q.get('access_token'); if (!tok) return null;
     try {
-      // shortcut: assinatura do token não é verificada aqui; só libera o modo operador
-      // deste aparelho (que uma conta local também libera), troque se a conta guardar dados na nuvem.
+      // a assinatura não é conferida aqui: isto só libera o modo operador deste aparelho (como a conta local).
+      // Os dados na nuvem ficam protegidos porque o Supabase confere o token em cada pedido (RLS).
       const b64 = tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
       const p = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64 + '==='.slice((b64.length + 3) % 4)), (c) => c.charCodeAt(0))));
       const md = p.user_metadata || {};
@@ -95,9 +95,11 @@ export const Auth = {
       if (!email) return { error: 'Não recebemos o seu e-mail.' };
       set(KA, { name: String(md.full_name || md.name || email.split('@')[0]).trim(), email, provider: (p.app_metadata || {}).provider || 'oauth' });
       set(KS, 1);
+      // tokens para guardar a cópia das cenas/mixes na conta (cloud.js); o Supabase confere a assinatura
+      set('mt.op.cloud', { at: tok, rt: q.get('refresh_token'), exp: Number(q.get('expires_at')) || Date.now() / 1000 + Number(q.get('expires_in') || 3600), sub: p.sub });
       return { ok: true };
     } catch (_) { return { error: 'Não deu para concluir o login.' }; }
   },
   /** "Esqueci a senha": sem internet não há e-mail; apaga a conta deste aparelho. */
-  forget() { set(KS, null); set(KA, null); },
+  forget() { set(KS, null); set(KA, null); set('mt.op.cloud', null); },
 };

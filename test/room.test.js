@@ -145,6 +145,22 @@ test('Mix pessoal: salva só o autorizado e recupera', () => {
   assert.equal(p.entries.length, 2);
 });
 
+test('Cópia na conta: músicos e mixes voltam numa Ponte nova', () => {
+  const old = new RoomManager({ file: null, buses: 6 });
+  const a = old.addMusician({ name: 'A', bus: 3 });
+  old.join('c1', { code: a.code });
+  old.savePreset('c1', [{ address: '/bus/03/mix/fader', args: [{ f: 0.7 }] }]);
+  const backup = JSON.parse(JSON.stringify(old.exportBackup())); // passa por JSON como na nuvem
+
+  const fresh = new RoomManager({ file: null, buses: 6 });
+  assert.deepEqual(fresh.importBackup(backup), { ok: true, count: 2 });
+  fresh.join('c9', { code: a.code }); // o código antigo do músico continua valendo
+  assert.equal(fresh.getPreset('c9').entries.length, 1);
+  assert.equal(fresh.importBackup(backup).count, 0, 'importar de novo não duplica');
+  assert.equal(fresh.importBackup(null).ok, false);
+  assert.equal(fresh.importBackup({ musicians: { x: { id: 'x', name: 'sem código' } } }).count, 0, 'músico sem código é ignorado');
+});
+
 // ---------- ponta a ponta ----------
 const HTTP_PORT = 18097;
 function waitMsg(ws, predicate, timeout = 1500) {

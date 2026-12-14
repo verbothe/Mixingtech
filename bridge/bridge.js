@@ -279,6 +279,8 @@ class Bridge {
         case 'room.approve': if (op()) this.room.approve(m.id); return;
         case 'room.kick': if (op()) this.room.kick(m.id); return;
         // --- cadastro (operador) ---
+        case 'backup.get': if (op()) conn.send(JSON.stringify({ t: 'backup.data', data: this.room.exportBackup() })); return;
+        case 'backup.put': if (op()) conn.send(JSON.stringify(Object.assign({ t: 'backup.restored' }, this.room.importBackup(m.data)))); return;
         case 'roster.list': if (op()) conn.send(JSON.stringify({ t: 'roster.state', roster: this.room.rosterSnapshot() })); return;
         case 'roster.add': if (op()) { const r = this.room.addMusician(m.data || {}); conn.send(JSON.stringify({ t: 'roster.code', id: r.id, code: r.code, name: (m.data && m.data.name) || '' })); } return;
         case 'roster.update': if (op()) this.room.updateMusician(m.id, m.patch || {}); return;

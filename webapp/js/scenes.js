@@ -17,10 +17,13 @@ const typedArg = (addr, v) => {
   return t === 'i' ? { i: Math.round(v) } : t === 's' ? { s: String(v) } : { f: Number(v) };
 };
 
+// avisa o app para guardar a cópia na conta (cloud.js)
+const changed = () => { try { dispatchEvent(new Event('mt-data')); } catch (_) {} };
+
 export const Scenes = {
   _k: 'xair.scenes',
   list() { try { return JSON.parse(localStorage.getItem(this._k)) || []; } catch (_) { return []; } },
-  _save(a) { try { localStorage.setItem(this._k, JSON.stringify(a)); } catch (_) {} },
+  _save(a) { try { localStorage.setItem(this._k, JSON.stringify(a)); } catch (_) {} changed(); },
 
   /** Captura o estado atual numa cena nova (no topo da lista). */
   save(name, state) {
@@ -47,5 +50,5 @@ export const Scenes = {
 export const CustomView = {
   _k: 'xair.customview',
   get() { try { return JSON.parse(localStorage.getItem(this._k)) || []; } catch (_) { return []; } },
-  set(arr) { try { localStorage.setItem(this._k, JSON.stringify(arr)); } catch (_) {} },
+  set(arr) { try { localStorage.setItem(this._k, JSON.stringify(arr)); } catch (_) {} changed(); },
 };
