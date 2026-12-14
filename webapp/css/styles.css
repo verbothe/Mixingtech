@@ -18,14 +18,14 @@ html,body{
   margin:0;background:var(--bg);color:var(--txt);
   font-family:var(--font-sans);
   -webkit-tap-highlight-color:transparent;
-  overflow-x:hidden;overscroll-behavior:none;touch-action:pan-y;
+  overflow:hidden;overscroll-behavior:none;touch-action:pan-y;
 }
 /* preenche a tela toda. Ordem de fallback: 100% -> 100dvh -> --vh (px reais da
    área visível, definido em JS). O --vh é a fonte da verdade no iPhone, onde
    100%/100dvh às vezes deixam faixa preta embaixo. */
 body{height:100%;height:100dvh;height:var(--vh,100dvh)}
-/* a página nunca rola nem "quica": só as áreas de dentro rolam (iPhone puxando a tela) */
-body{position:fixed;top:0;left:0;width:100%;overflow:hidden}
+/* a página não rola nem "quica" (o body é mais alto que a área do iPhone de propósito); só as áreas de dentro rolam */
+
 #app{display:flex;flex-direction:column;height:100%;height:100dvh;height:var(--vh,100dvh)}
 button{font-family:inherit;cursor:pointer;color:inherit;border:none;background:none}
 .muted{color:var(--muted);font-size:14px}.small{font-size:12px}
@@ -650,8 +650,7 @@ select.field{appearance:none;-webkit-appearance:none;background-image:none}
   --wave-color:#4aa3ff;--wave-fill1:rgba(74,163,255,.07);--wave-fill2:rgba(74,163,255,.12);
 }
 /* ondas de fundo */
-/* fixo na tela: o fundo não sobe junto quando o conteúdo rola */
-.home-waves{position:fixed;top:0;left:0;right:0;height:var(--vh,100dvh);pointer-events:none;color:var(--wave-color);z-index:0;overflow:hidden}
+.home-waves{position:absolute;inset:0;pointer-events:none;color:var(--wave-color);z-index:0;overflow:hidden}
 .home-waves .w-top{position:absolute;top:-30px;right:-70px;width:min(78vw,430px);height:auto}
 .home-waves .w-bot{position:absolute;left:0;right:0;bottom:0;width:100%;height:auto}
 /* alternador de tema */
@@ -947,3 +946,7 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 @keyframes ms-wave{0%{opacity:0}10%{opacity:1}28%{opacity:.25}38%{opacity:1}56%{opacity:.25}64%,100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.ms-core,.mt-search em{animation-duration:8s}}
 .op-body,.dbody{overscroll-behavior:none}
+/* telas de marca: só o conteúdo rola; ondas e botão de tema ficam parados */
+.home{overflow:hidden}
+.home-main{overflow-y:auto;min-height:0;overscroll-behavior:none;justify-content:flex-start}
+.home-main:not(.tall)>:first-child{margin-top:auto}.home-main:not(.tall)>:last-child{margin-bottom:auto}
