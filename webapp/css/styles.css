@@ -1212,3 +1212,17 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
   .eqb-ctl .srow{flex-basis:100%}
 }
 @media (orientation:landscape){ .eqb-ctl .srow{flex:1 1 105px;gap:5px} .eqb-ctl .srow .val{min-width:46px} }
+
+/* ===== EQ: tamanho do gráfico fixo ao trocar de banda + botões maiores ===== */
+.eqb-arrow{width:38px;height:38px;font-size:22px}
+.eqb-nav .band-tab{min-width:38px;height:38px;padding:0 9px;font-size:12.5px}
+.eqb-ctl .type-btn{height:38px}
+.eqb-ctl > .sw{min-height:38px;display:flex;align-items:center} /* mesma altura do botão de tipo: o gráfico não pula */
+@media (orientation:landscape){ .eqb-ctl{min-height:80px;align-content:center} .eqb-ctl .srow{flex:1 1 150px} }
+@media (orientation:portrait){ .eqb-ctl{min-height:130px;align-content:flex-start} }
+
+/* ===== margens dos cantos do aparelho (notch / ilha / barra) em pé e deitado ===== */
+.detail-screen{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.mixer{padding-left:env(safe-area-inset-left)}
+.dside .msbtn{height:34px}
+@media (max-width:540px), (max-height:540px){ .dside .msbtn{height:30px} .dtab{padding:9px 2px} }

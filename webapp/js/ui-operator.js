@@ -1113,8 +1113,8 @@ export class ChannelDetail {
     if (!this.freqRow) return; // aba GERAL: só destaca o ponto
     const isHp = b === 'hp', t = this._bandType();
     // corte: só frequência; shelf: sem Q (como na mesa)
-    this.gainRowEq.style.display = isHp || isCutType(t) ? 'none' : '';
-    this.qRow.style.display = isHp || isCutType(t) || t === 1 || t === 4 ? 'none' : '';
+    this.gainRowEq.style.visibility = isHp || isCutType(t) ? 'hidden' : '';
+    this.qRow.style.visibility = isHp || isCutType(t) || t === 1 || t === 4 ? 'hidden' : '';
     this.typeLbl.style.display = this.typeBtn.style.display = isHp ? 'none' : '';
     this.lcSw.style.display = isHp ? '' : 'none';
     // cor dos sliders conforme banda
