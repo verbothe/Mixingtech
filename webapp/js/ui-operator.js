@@ -277,7 +277,7 @@ export class MixerView {
         this.modeTabsEl,
         this.topStatus, topScenes, topMon, topGear,
       ]),
-      el('div', { class: 'mix-tabrow' }, [this.topTabsEl, this.muteBar]),
+      el('div', { class: 'mix-tabrow' }, [this.topTabsEl]), // Mute Groups saíram do topo: mais espaço para as abas e a barra MIX
     ]);
 
     // banner do DCA Spill (fica entre o cabeçalho e as tiras)

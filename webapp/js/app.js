@@ -7,6 +7,7 @@ import { MonitorView } from './ui-monitor.js';
 import { Scenes, CustomView } from './scenes.js';
 import { download, pickFile, openLayoutEditor } from './ui-layout.js';
 import { Layout } from './layout.js';
+import { fetchCronograma, cachedCronograma, cronView, mmss, hm } from './verbo.js';
 import { ChPresets } from './ch-presets.js';
 import { Cloud } from './cloud.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
@@ -14,7 +15,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v59 · 2026-12-14';
+export const APP_VERSION = 'v60 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -258,6 +259,16 @@ class App {
     (this._reshow || (() => this._showConnect()))();
   }
 
+  /** Troca a tela com suavidade: a antiga some (fade) enquanto a nova entra. */
+  _swap(screen) {
+    for (const o of [...this.root.children]) {
+      if (o.classList.contains('page-out')) { o.remove(); continue; }
+      o.classList.add('page-out'); o.inert = true;
+      setTimeout(() => o.remove(), 190);
+    }
+    this.root.append(screen);
+  }
+
   /** Casca visual comum a TODAS as telas de entrada/gestão: fundo com a marca,
       ondas decorativas e botão de tema. Mantém a identidade em todas as páginas. */
   _brandScreen(kids, opts = {}) {
@@ -266,7 +277,7 @@ class App {
     toggle.addEventListener('click', () => this._toggleTheme());
     const main = el('main', { class: 'home-main' + (opts.tall ? ' tall' : '') + (opts.wide ? ' wide' : '') }, kids);
     const screen = el('div', { class: 'home', 'data-theme': this._dark() ? 'dark' : 'light' }, [homeWaves(), toggle, main]);
-    this.root.innerHTML = ''; this.root.append(screen);
+    this._swap(screen);
     return screen;
   }
 
@@ -296,43 +307,96 @@ class App {
     ]);
 
     // topo só no celular (marca + tema)
-    const mTop = el('div', { class: 'op-mtop' }, [brandMark(), el('div', { class: 'opm-acts' }, [
+    const livePill = el('span', { class: 'live-pill', style: { display: 'none' } }, [el('i'), 'AO VIVO']);
+    const mTop = el('div', { class: 'op-mtop' }, [brandMark(), el('div', { class: 'opm-acts' }, [livePill,
       el('button', { class: 'home-toggle', 'aria-label': 'Alternar tema', html: this._dark() ? iconSun() : iconMoon(), onclick: () => this._toggleTheme() }),
       el('button', { class: 'home-toggle', 'aria-label': 'Configurações', html: iconSliders(), onclick: () => this._settingsSheet() }),
     ])]);
 
+    const h = new Date().getHours(), nome = (Auth.session() || {}).name;
+    const dataTxt = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const head = el('header', { class: 'op-welcome' }, [
-      el('h1', { class: 'opw-h1', tabindex: '-1' }, 'Bem-vindo' + ((Auth.session() || {}).name ? ', ' + Auth.session().name.split(' ')[0] : '')),
-      el('p', { class: 'opw-sub' }, 'Nenhuma mesa na rede agora.'),
+      el('h1', { class: 'opw-h1', tabindex: '-1' }, (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + (nome ? ', ' + nome.split(' ')[0] : '') + '!'),
+      el('p', { class: 'opw-sub' }, dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1)),
     ]);
 
-    const findBtn = el('button', { class: 'op-find-btn' }, [el('span', { class: 'lbl' }, 'Procurar de novo'), el('span', { class: 'spin', html: iconRefresh() })]);
+    // MESA DE SOM: procurar a mesa na rede (ou conectar por IP pela seta)
+    const findBtn = el('button', { class: 'op-find-btn' }, [el('span', { class: 'lbl' }, 'Procurar mesas'), el('span', { class: 'spin', html: iconRefresh() })]);
     findBtn.addEventListener('click', () => this._scan(findBtn));
-    const findCard = el('div', { class: 'op-find' }, [
-      el('div', { class: 'opf-ic', html: iconSearch() }),
-      el('div', { class: 'opf-txt' }, [el('b', {}, 'Nenhuma mesa encontrada'), el('span', {}, 'Confira se a mesa está ligada e no mesmo Wi-Fi deste aparelho.')]),
+    const findCard = el('div', { class: 'hm-card mesa' }, [
+      el('button', { class: 'hm-row', 'aria-label': 'Conectar por IP', onclick: () => this._showConnectIp() }, [
+        el('span', { class: 'hm-ic', html: iconSliders() }),
+        el('span', { class: 'hm-txt' }, [el('small', {}, 'MESA DE SOM'), el('b', {}, 'Nenhuma mesa conectada'), el('span', {}, 'Conecte sua mesa para começar.')]),
+        el('span', { class: 'chev' }, '›'),
+      ]),
       findBtn,
     ]);
-    const allRow = el('button', { class: 'op-allrow', onclick: () => this._showConnectIp() }, [el('span', { class: 'ar-ic', html: iconSearch() }), el('span', { class: 'ar-lbl' }, 'Ver todas as mesas ou conectar por IP'), el('span', { class: 'chev' }, '›')]);
 
-    const bigCard = (cls, icHtml, title, desc, onClick) => el('button', { class: 'op-card ' + cls, onclick: onClick }, [
-      el('span', { class: 'opc-ic', html: icHtml }),
-      el('span', { class: 'opc-txt' }, [el('b', {}, title), el('span', {}, desc)]),
-      el('span', { class: 'opc-chev' }, '›'),
+    // CRONOGRAMA DO CULTO (VerboService) — só aparece quando há culto hoje/próximo
+    const cron = el('div', { class: 'hm-card cron', style: { display: 'none' } });
+    let cronData = cachedCronograma();
+    const drawCron = () => {
+      if (!cron.isConnected && cron._t) { clearInterval(cron._t); clearInterval(cron._f); return; }
+      const v = cronView(cronData, Date.now());
+      cron.style.display = v ? '' : 'none'; livePill.style.display = v && v.aoVivo ? '' : 'none';
+      if (!v) return;
+      const a = v.atual;
+      cron.replaceChildren(
+        el('div', { class: 'cr-head' }, [el('span', { class: 'cr-ttl' }, 'CRONOGRAMA DO CULTO'), v.aoVivo ? el('span', { class: 'live-pill sm' }, [el('i'), 'AO VIVO']) : null, el('button', { class: 'cr-link', onclick: () => this._cronSheet(cronData) }, 'Ver cronograma ›')]),
+        el('div', { class: 'cr-body' }, [
+          el('div', { class: 'cr-now' }, [
+            el('div', { class: 'cr-row' }, [
+              el('span', { class: 'cr-ic', html: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>' }),
+              el('div', { class: 'cr-tx' }, [el('small', {}, a ? 'ATUAL' : v.nome.toUpperCase()), el('b', {}, a ? a.nome : v.quando)]),
+            ]),
+            a ? el('div', { class: 'cr-time' + (a.restante < 0 ? ' over' : '') }, [
+              el('span', {}, mmss(a.decorrido)), el('span', { class: 'cr-bar' }, [el('i', { style: { width: (a.frac * 100).toFixed(1) + '%' } })]), el('span', {}, mmss(-a.restante)),
+            ]) : el('div', { class: 'cr-wait' }, 'Ainda não começou'),
+          ]),
+          v.proximo ? el('div', { class: 'cr-next' }, [el('small', {}, 'PRÓXIMO'), el('b', {}, v.proximo.nome), el('span', {}, v.proximo.hora)]) : null,
+        ]),
+      );
+    };
+    const pull = () => fetchCronograma().then((d) => { cronData = d; drawCron(); });
+    drawCron(); pull();
+    cron._t = setInterval(drawCron, 1000); cron._f = setInterval(pull, 20000);
+
+    // CONTROLES RÁPIDOS
+    const quick = (cls, icHtml, title, desc, onClick) => el('button', { class: 'opq ' + cls, onclick: onClick }, [
+      el('span', { class: 'opq-ic', html: icHtml }), el('b', {}, [title, el('span', { class: 'chev' }, '›')]), el('span', {}, desc),
     ]);
-    const cards = el('div', { class: 'op-cards' }, [
-      bigCard('mon', iconHeadphone(), 'Monitor Pessoal', 'Cada músico no controle do próprio fone.', () => this._openRoom()),
-      bigCard('demo', iconPlay(), 'Demonstração', 'Monte a mix sem a mesa. Cada modelo guarda onde você parou.', () => this._start('offline', null)),
+    const cards = el('section', {}, [
+      el('h2', { class: 'hm-h2' }, 'Controles rápidos'),
+      el('div', { class: 'op-quick' }, [
+        quick('mix', iconSliders(), 'Mixer', 'Controle completo da mesa', () => this._scan(findBtn)),
+        quick('mon', iconHeadphone(), 'Monitor Pessoal', 'Seu retorno na palma da mão', () => this._openRoom()),
+        quick('demo', iconPlay(), 'Demonstração', 'Explore o mixer sem conectar', () => this._start('offline', null)),
+      ]),
     ]);
 
     const footer = el('footer', { class: 'op-footer' }, [
       el('b', {}, 'MixingTech'), el('span', {}, ' · Controle inteligente para sua igreja '), el('span', { class: 'hf-heart', html: iconHeart() }),
     ]);
 
-    const body = el('main', { class: 'op-body' }, [mTop, head, findCard, allRow, cards, footer]);
+    const body = el('main', { class: 'op-body' }, [mTop, head, findCard, cron, cards, footer]);
     const screen = el('div', { class: 'op-home', 'data-theme': this._dark() ? 'dark' : 'light' }, [homeWaves(), side, body]);
-    this.root.innerHTML = ''; this.root.append(screen);
+    this._swap(screen);
     this._titleEl = head.querySelector('.opw-h1');
+  }
+
+  /** Programação completa do culto (VerboService), com horários e o item atual. */
+  _cronSheet(data) {
+    const v = cronView(data, Date.now()); if (!v) return;
+    const close = () => ov.remove();
+    const sheet = el('div', { class: 'cv-sheet' }, [
+      el('div', { class: 'cv-head' }, [el('b', {}, v.nome), el('button', { class: 'cv-x', 'aria-label': 'Fechar', onclick: close }, '✕')]),
+      el('div', { class: 'cv-sub' }, `${v.quando}${v.aoVivo ? ' · ao vivo' : ''} · do VerboService`),
+      el('div', { class: 'cr-list' }, v.lista.map((it) => el('div', { class: 'cr-item' + (it.atual ? ' now' : '') + (it.feito ? ' done' : '') }, [
+        el('span', { class: 'cri-h' }, hm(it.ini)), el('span', { class: 'cri-n' }, it.nome), el('span', { class: 'cri-m' }, `${it.minutos} min`),
+      ]))),
+    ]);
+    const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
+    document.body.append(ov);
   }
 
   /** Sonda a ponte: só entra "ao vivo" se ela responder. */
@@ -392,7 +456,7 @@ class App {
       this._saveConn({ host: h, port: p }); this._start('live', `ws://${h}:${p}`);
     });
     this._brandScreen([
-      brandMark(),
+      el('div', { class: 'join-top' }, [el('button', { class: 'brand-back icon', 'aria-label': 'Voltar', html: iconArrow(), onclick: () => this._showConnect() }), el('div', { class: 'join-ttl' }, 'Mesa de som')]),
       el('header', { class: 'home-head' }, [
         el('h1', { class: 'home-h1' }, 'Conectar à mesa'),
         el('p', { class: 'home-sub' }, 'Pela Ponte, na mesma rede Wi-Fi da mesa.'),
@@ -402,8 +466,7 @@ class App {
         el('div', { class: 'row' }, [el('label', {}, ['PC / Ponte', host]), el('label', {}, ['Porta', port])]),
         liveBtn,
       ]),
-      el('button', { class: 'brand-back', onclick: () => this._showConnect() }, [el('span', { class: 'bk', html: iconArrow() }), 'Voltar']),
-    ]);
+    ], { tall: true });
   }
 
   /* ---------------- Sessão ---------------- */
@@ -475,8 +538,7 @@ class App {
     this.viewHost = el('div', { class: 'view-host' });
     this.vhead = topbar;
     this.mainCol = el('div', { class: 'main-col' }, [topbar, this.viewHost]);
-    this.root.innerHTML = '';
-    this.root.append(el('div', { class: 'app-shell' }, [this.mainCol]));
+    this._swap(el('div', { class: 'app-shell' }, [this.mainCol]));
     this._setView('mixer');
   }
 
@@ -507,6 +569,7 @@ class App {
     if (this._closedAt && Date.now() - this._closedAt < 600) return;
     this.detailOpen = true;
     const d = this.detail.el;
+    d.classList.remove('page-out');
     if (d.parentNode) d.parentNode.removeChild(d);
     document.body.append(d); // tela cheia (2 colunas em paisagem, via CSS)
     if (c === 'lr') { this.detail.openMaster(); return; }
@@ -518,7 +581,8 @@ class App {
     this.detailOpen = false;
     this._closedAt = Date.now();
     const d = this.detail.el;
-    if (d.parentNode) d.parentNode.removeChild(d);
+    d.classList.add('page-out'); // sai suave
+    setTimeout(() => { d.classList.remove('page-out'); if (!this.detailOpen && d.parentNode) d.parentNode.removeChild(d); }, 180);
     if (this.mixer && this.mixer.setSelected) this.mixer.setSelected(null);
   }
 
@@ -637,6 +701,7 @@ class App {
     const demo = this.mode === 'offline';
 
     const titleRow = (right) => el('div', { class: 'room-head2' }, [
+      el('button', { class: 'brand-back icon', 'aria-label': 'Voltar', html: iconArrow(), onclick: () => { this._teardownRoom(); this._showConnect(); } }),
       el('div', { class: 'rh-tt' }, [el('h1', { class: 'room-title' }, 'Monitor Pessoal'), el('div', { class: 'room-sub' }, 'Mesa')]),
       right || null,
     ].filter(Boolean));
@@ -644,10 +709,8 @@ class App {
     // ainda conectando / pedindo o estado da sala
     if (!r) {
       this._brandScreen([
-        brandMark(),
         titleRow(),
         el('div', { class: 'state-card closed' }, [el('b', {}, 'Procurando a mesa…'), el('span', {}, 'Conectando à Ponte na rede. Um instante.')]),
-        el('button', { class: 'brand-back', onclick: () => { this._teardownRoom(); this._showConnect(); } }, [el('span', { class: 'bk', html: iconArrow() }), 'Voltar']),
       ], { tall: true });
       return;
     }
@@ -691,10 +754,8 @@ class App {
       el('span', {}, 'Nesta mesa os músicos entram pelo seu app. Deixe-o aberto e conectado à mesa enquanto eles tocam.'),
     ]);
 
-    const back = el('button', { class: 'brand-back', onclick: () => { this._teardownRoom(); this._showConnect(); } }, [el('span', { class: 'bk', html: iconArrow() }), 'Voltar']);
-
     const body = tab === 'membros' ? this._roomMembros(r) : this._roomFones(r);
-    this._brandScreen([brandMark(), header, codeCard, tabs, stateCard, info, body, back], { tall: true, wide: true });
+    this._brandScreen([header, codeCard, tabs, stateCard, info, body], { tall: true, wide: true });
   }
 
   /** Grade de fones do operador: nome, quem está nele, travado/livre (2 col). */
@@ -1042,8 +1103,7 @@ class App {
     const topbar = el('div', { class: 'topbar' }, [back, title, right]);
     this._foneBanner = el('div', { class: 'fone-banner', style: { display: 'none' } }, 'Travado pelo operador');
     const mainCol = el('div', { class: 'main-col' }, [topbar, this._foneBanner, el('div', { class: 'view-host' }, [this.monitor.el])]);
-    this.root.innerHTML = '';
-    this.root.append(el('div', { class: 'app-shell' }, [mainCol]));
+    this._swap(el('div', { class: 'app-shell' }, [mainCol]));
     this.monitor.refresh();
     this._syncFoneLock();
     if (!this._raf) this._loop();
