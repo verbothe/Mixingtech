@@ -9,7 +9,7 @@ import { el, SETTINGS, saveSettings } from './widgets.js';
 import { CHANNELS, pad2 } from './model.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v31 · 2026-12-14';
+export const APP_VERSION = 'v32 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -264,7 +264,7 @@ class App {
     this.source.on('rta', (rta) => { if (this.detail) this.detail.setRta(rta); });
     this.source.on('room', (m) => this._onRoom(m));
 
-    this.mixer = new MixerView({ state: this.state, source: this.source, onOpenDetail: (c) => this._openDetail(c), onConfig: () => this._setView('config'), onMonitor: () => this._setView('monitor'), onScenes: () => this._setView('scenes') });
+    this.mixer = new MixerView({ state: this.state, source: this.source, onOpenDetail: (c) => this._openDetail(c), onConfig: () => this._setView('config'), onMonitor: () => this._setView('monitor'), onScenes: () => this._setView('scenes'), onHome: () => this._showConnect() });
     this.monitor = new MonitorView({ state: this.state, source: this.source });
     this.detail = new ChannelDetail({ state: this.state, source: this.source, onClose: () => this._closeDetail() });
 

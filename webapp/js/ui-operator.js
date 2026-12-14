@@ -16,6 +16,24 @@ import { PRESETS, applyPreset } from './presets.js';
 // escala impressa sobre o medidor horizontal (esquerda → direita)
 const SCALE = ['Clip', '+12', '+6', '0', '-6', '-12', '-18', '-24', '-30'];
 
+/* ---- identidade MixingTech (logo + ícones do trilho lateral, como no vídeo) ---- */
+const MT_MARK = '<svg class="mt-mark" viewBox="0 0 106 116" fill="none">'
+  + '<g stroke="currentColor" stroke-width="6.3" stroke-linecap="round" stroke-linejoin="round">'
+  + '<path d="M23 79h-5A13 13 0 0 1 5 66V21A16 16 0 0 1 21 5h64a16 16 0 0 1 16 16v65a12 12 0 0 1-12 12h-5a7 7 0 0 1-7-7v-8M5 50h24l8-21 17 41 16-41 9 21h22"/>'
+  + '<circle cx="32" cy="79" r="7"/><circle cx="77" cy="76" r="7"/><circle cx="54" cy="91" r="7"/><path d="M54 98v13"/></g>'
+  + '<circle cx="54" cy="113" r="5" fill="currentColor"/></svg>';
+const _si = (d, w) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const NAV_ICONS = {
+  home: _si('<path d="M3 11.4 12 4l9 7.4M5 10v10h5v-6h4v6h5V10"/>'),
+  mixer: _si('<line x1="6" y1="4" x2="6" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/><circle cx="6" cy="9" r="2.1"/><circle cx="12" cy="15" r="2.1"/><circle cx="18" cy="7" r="2.1"/>'),
+  sends: _si('<path d="M4 12h12m0 0-4-4m4 4-4 4M20 5v14"/>'),
+  groups: _si('<rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
+  routing: _si('<circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="12" r="2"/><path d="M7 6h5a5 5 0 0 1 5 5M7 18h5a5 5 0 0 0 5-5"/>'),
+  scenes: _si('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/>'),
+  studio: _si('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.4"/><path d="M12 4v2m0 12v2m8-8h-2M6 12H4"/>'),
+  gear: _si('<circle cx="12" cy="12" r="3.1"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
+};
+
 // mini-aviso flutuante
 function toast(msg) {
   const t = el('div', { class: 'toast' }, msg);
@@ -144,11 +162,11 @@ class Strip {
 
 /* ---------------- Mixer ---------------- */
 export class MixerView {
-  constructor({ state, source, onOpenDetail, onConfig, onMonitor, onScenes }) {
+  constructor({ state, source, onOpenDetail, onConfig, onMonitor, onScenes, onHome }) {
     this.state = state; this.source = source; this.onOpenDetail = onOpenDetail;
     this.onConfig = onConfig || (() => {}); this.onMonitor = onMonitor || (() => {});
-    this.onScenes = onScenes || (() => {});
-    this.group = 'ch'; this.selected = null;
+    this.onScenes = onScenes || (() => {}); this.onHome = onHome || (() => {});
+    this.group = 'ch'; this.selected = null; this.mode = 'mixer';
     this.visible = [];
     this.muteActive = 0;   // bitmask dos Mute Groups ligados
     this.spillDca = null;  // DCA em "spill" (mostrando só seus canais)
@@ -162,34 +180,60 @@ export class MixerView {
       { key: 'master', label: 'MASTER', kind: 'lr', count: 1 },
     ];
 
-    const logoSvg = '<svg viewBox="0 0 32 32" width="22" height="22" fill="none"><path d="M5 6 L16 15 L27 6 L23 6 L16 11 L9 6 Z" fill="#28b4e6"/><path d="M5 26 L16 17 L27 26 L23 26 L16 21 L9 26 Z" fill="#28b4e6"/><rect x="14.5" y="13" width="3" height="6" rx="1" fill="#28b4e6"/></svg>';
+    // ============ trilho lateral de seções (DESKTOP), como no vídeo ============
+    // logo MixingTech no topo + ícones Início/Mixer/Sends/Groups/Routing/Cenas/Studio
+    const sideLogo = el('div', { class: 'ms-logo', title: 'MixingTech' }); sideLogo.innerHTML = MT_MARK;
+    this.sideNav = {};
+    const navDef = [
+      ['home', 'Início', () => this.onHome()],
+      ['mixer', 'Mixer', () => this.setMode('mixer')],
+      ['sends', 'Sends', () => this.setGroup('aux')],
+      ['groups', 'Groups', () => this.setGroup('dca')],
+      ['routing', 'Routing', () => this.onConfig()],
+      ['scenes', 'Cenas', () => this.onScenes()],
+      ['studio', 'Studio', () => this.onConfig()],
+    ];
+    const navKids = navDef.map(([key, label, fn]) => {
+      const ic = el('div', { class: 'msi-ic' }); ic.innerHTML = NAV_ICONS[key];
+      const b = el('button', { class: 'ms-item', title: label, onclick: fn }, [ic, el('span', { class: 'msi-lbl' }, label)]);
+      this.sideNav[key] = b; return b;
+    });
+    this.sideStatus = el('div', { class: 'ms-status' }, [el('span', { class: 'd' }), el('span', { class: 't' }, 'procurando…')]);
+    const sideGear = el('button', { class: 'ms-item ms-gear', title: 'Configurações', onclick: () => this.onConfig() });
+    { const g = el('div', { class: 'msi-ic' }); g.innerHTML = NAV_ICONS.gear; sideGear.append(g, el('span', { class: 'msi-lbl' }, 'Config')); }
+    this.sideEl = el('aside', { class: 'mix-side' }, [
+      sideLogo,
+      el('nav', { class: 'ms-nav' }, navKids),
+      el('div', { class: 'ms-bottom' }, [this.sideStatus, sideGear]),
+    ]);
 
-    // ---- trilho lateral (PAISAGEM): gear • status • abas giradas • logo ----
-    this.railGear = el('button', { class: 'rail-gear', onclick: () => this.onConfig() }, '⚙');
-    this.railStatus = el('div', { class: 'rail-status' }, [el('span', { class: 'd' }), el('span', { class: 't' }, 'procurando…')]);
-    this.railTabsEl = el('div', { class: 'rail-tabs' }, this.groups.map((g) => {
-      g._railTab = el('button', { class: 'rail-tab', onclick: () => this.setGroup(g.key) }, g.label);
-      return g._railTab;
-    }));
-    const railLogo = el('div', { class: 'rail-logo' }); railLogo.innerHTML = logoSvg;
-    this.railEl = el('div', { class: 'mix-rail' }, [this.railGear, this.railStatus, this.railTabsEl, railLogo]);
-
-    // ---- cabeçalho de topo (RETRATO): logo • status • gear + abas ----
-    const topLogo = el('div', { class: 'mt-logo' }); topLogo.innerHTML = logoSvg;
+    // ---- barra de topo da mesa: logo (mobile) • MIXER/FADERS/METERS • status ----
+    const topLogo = el('div', { class: 'mt-logo' }); topLogo.innerHTML = MT_MARK;
     this.topStatus = el('div', { class: 'mt-status' }, [el('span', { class: 'd' }), el('span', { class: 't' }, 'procurando…')]);
     const topScenes = el('button', { class: 'mt-ico', title: 'Cenas', onclick: () => this.onScenes() });
-    topScenes.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/></svg>';
+    topScenes.innerHTML = NAV_ICONS.scenes;
     const topMon = el('button', { class: 'mt-ico', title: 'Meu Fone', onclick: () => this.onMonitor() });
     topMon.innerHTML = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/><rect x="17" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/></svg>';
-    const topGear = el('button', { class: 'mt-gear', onclick: () => this.onConfig() }, '⚙');
+    const topGear = el('button', { class: 'mt-ico', title: 'Configurações', onclick: () => this.onConfig() });
+    topGear.innerHTML = NAV_ICONS.gear;
+
+    // abas de visão MIXER / FADERS / METERS (como no vídeo)
+    this.modeBtns = {};
+    this.modeTabsEl = el('div', { class: 'mix-modes' }, [
+      ['mixer', 'MIXER'], ['faders', 'FADERS'], ['meters', 'METERS'],
+    ].map(([k, lbl]) => {
+      const b = el('button', { class: 'mode-tab', onclick: () => this.setMode(k) }, lbl);
+      this.modeBtns[k] = b; return b;
+    }));
+
+    // abas de banco (CH / AUX / AUX IN·FX / DCA / MASTER) + MINHA
     this.topTabsEl = el('div', { class: 'mix-tabs' }, this.groups.map((g) => {
       g._topTab = el('button', { class: 'mix-tab', onclick: () => this.setGroup(g.key) }, g.label);
+      g._railTab = g._topTab; // compat: render() referencia _railTab
       return g._topTab;
     }));
-    // aba "MINHA" (Custom View) — aparece quando há canais escolhidos
     this.customTab = el('button', { class: 'mix-tab custom', onclick: () => this.setGroup('custom') }, 'MINHA');
     this.topTabsEl.append(this.customTab);
-    // o "+" abre o editor da Custom View
     this.topTabsEl.append(el('button', { class: 'mix-tab plus', title: 'Montar a minha view', onclick: () => this._editCustomView() }, '+'));
 
     // ---- barra de MUTE GROUPS (sempre visível, igual aos consoles) ----
@@ -202,22 +246,27 @@ export class MixerView {
     this.muteBar = el('div', { class: 'mute-groups' }, mgKids);
 
     this.mixTop = el('div', { class: 'mix-top' }, [
-      el('div', { class: 'mt-head' }, [topLogo, el('div', { class: 'mt-title' }, 'AX·Mix'), this.topStatus, topScenes, topMon, topGear]),
-      this.topTabsEl,
-      this.muteBar,
+      el('div', { class: 'mt-head' }, [
+        topLogo, el('div', { class: 'mt-title' }, 'Mesa'),
+        this.modeTabsEl,
+        this.topStatus, topScenes, topMon, topGear,
+      ]),
+      el('div', { class: 'mix-tabrow' }, [this.topTabsEl, this.muteBar]),
     ]);
 
     // banner do DCA Spill (fica entre o cabeçalho e as tiras)
     this.spillBar = el('div', { class: 'spill-banner', style: { display: 'none' } });
 
     this.stripsEl = el('div', { class: 'mixer-strips' });
-    this.el = el('div', { class: 'mixer' }, [this.mixTop, this.railEl, this.spillBar, this.stripsEl]);
+    this.mainEl = el('div', { class: 'mix-main' }, [this.mixTop, this.spillBar, this.stripsEl]);
+    this.el = el('div', { class: 'mixer' }, [this.sideEl, this.mainEl]);
 
     // layout de console (faders VERTICAIS) em qualquer orientação; na
     // paisagem cabem mais tiras lado a lado. (igual ao AX Control)
     this.orient = 'v';
 
     this.state.subscribeAny((address) => this._onChange(address));
+    this.setMode('mixer');
     this.render();
   }
 
@@ -303,15 +352,28 @@ export class MixerView {
 
   setStatus(ok, text) {
     const t = text || (ok ? 'Conectado' : 'procurando…');
-    for (const s of [this.railStatus, this.topStatus]) {
+    for (const s of [this.sideStatus, this.topStatus]) {
       s.classList.toggle('ok', !!ok);
       s.querySelector('.t').textContent = t;
     }
   }
 
   setGroup(key) {
-    if (this.group === key && this.spillDca == null) return;
-    this.spillDca = null; this.group = key; this.render();
+    this.spillDca = null; this.group = key; this.setMode('mixer'); this.render();
+  }
+
+  /** Visão da mesa: MIXER (fader+medidor), FADERS (só faders), METERS (medidores). */
+  setMode(m) {
+    this.mode = m;
+    this.el.classList.toggle('mode-faders', m === 'faders');
+    this.el.classList.toggle('mode-meters', m === 'meters');
+    for (const k of Object.keys(this.modeBtns)) this.modeBtns[k].classList.toggle('active', k === m);
+    // Mixer na barra lateral fica ativo quando estamos vendo a mesa
+    if (this.sideNav) {
+      this.sideNav.mixer.classList.add('active');
+      this.sideNav.sends.classList.toggle('active', this.group === 'aux');
+      this.sideNav.groups.classList.toggle('active', this.group === 'dca');
+    }
   }
 
   /** Lista de tiras a exibir: {kind, index, pairLabel}. */
