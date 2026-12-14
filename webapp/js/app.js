@@ -9,7 +9,7 @@ import { el, SETTINGS, saveSettings } from './widgets.js';
 import { CHANNELS, pad2 } from './model.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v32 · 2026-12-14';
+export const APP_VERSION = 'v33 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -26,11 +26,12 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', setA
 /* ---- logo e ícones (SVG próprios) ---- */
 function axLogo() {
   const n = el('div', { class: 'ax-logo' });
-  n.innerHTML = '<svg class="mark" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">'
-    + '<path d="M5 6 L16 15 L27 6 L23 6 L16 11 L9 6 Z" fill="#28b4e6"/>'
-    + '<path d="M5 26 L16 17 L27 26 L23 26 L16 21 L9 26 Z" fill="#28b4e6"/>'
-    + '<rect x="14.5" y="13" width="3" height="6" rx="1" fill="#28b4e6"/></svg>'
-    + '<span>Mix·Monitor</span>';
+  n.innerHTML = '<svg class="mark" viewBox="0 0 106 116" fill="none">'
+    + '<g stroke="currentColor" stroke-width="6.3" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M23 79h-5A13 13 0 0 1 5 66V21A16 16 0 0 1 21 5h64a16 16 0 0 1 16 16v65a12 12 0 0 1-12 12h-5a7 7 0 0 1-7-7v-8M5 50h24l8-21 17 41 16-41 9 21h22"/>'
+    + '<circle cx="32" cy="79" r="7"/><circle cx="77" cy="76" r="7"/><circle cx="54" cy="91" r="7"/><path d="M54 98v13"/></g>'
+    + '<circle cx="54" cy="113" r="5" fill="currentColor"/></svg>'
+    + '<span>Mixing<b>Tech</b></span>';
   return n;
 }
 const iconMixer = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="4" x2="6" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/><rect x="3" y="8" width="6" height="4" rx="1" fill="currentColor" stroke="none"/><rect x="9" y="13" width="6" height="4" rx="1" fill="currentColor" stroke="none"/><rect x="15" y="6" width="6" height="4" rx="1" fill="currentColor" stroke="none"/></svg>';
@@ -1085,7 +1086,7 @@ class App {
     ]);
 
     // RTA
-    const colors = ['#28b4e6', '#9aa6b4', '#3b82f6', '#9b7ce0', '#d8b23c', '#ec4899', '#35c94a'];
+    const colors = ['#2f9bff', '#9aa6b4', '#3b82f6', '#9b7ce0', '#d8b23c', '#ec4899', '#35c94a'];
     const swatchWrap = el('div', { class: 'rta-colors' }, colors.map((c) => {
       const s = el('button', { class: 'swatch' + (SETTINGS.rtaColor === c ? ' on' : ''), style: { background: c } });
       s.addEventListener('click', () => { SETTINGS.rtaColor = c; saveSettings(); for (const n of swatchWrap.children) n.classList.toggle('on', n === s); });

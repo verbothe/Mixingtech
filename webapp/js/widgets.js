@@ -28,7 +28,7 @@ export const SETTINGS = {
   meterScale: 'dbnom', // 'dbnom' | 'dbfs' (rótulo apenas)
   rta: true,         // desenha o RTA atrás do EQ
   rtaStyle: 'area',  // 'area' | 'bars' | 'line'
-  rtaColor: '#28b4e6',
+  rtaColor: '#2f9bff',
   delayUnit: 'ms',   // 'ms' | 'm'
 };
 try {

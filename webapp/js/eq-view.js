@@ -120,7 +120,7 @@ export class EqView {
     // RTA ao fundo (on/estilo/cor conforme preferências)
     if (SETTINGS.rta && this.rta && this.rta.values) {
       const vals = this.rta.values, freqs = this.rta.freqs;
-      const col = SETTINGS.rtaColor || '#28b4e6';
+      const col = SETTINGS.rtaColor || '#2f9bff';
       const yOf = (i) => this.H - clamp(vals[i], 0, 1) * this.H * 0.95;
       if (SETTINGS.rtaStyle === 'bars') {
         ctx.fillStyle = this._rgba(col, 0.5);
