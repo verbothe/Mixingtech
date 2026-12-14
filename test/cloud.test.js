@@ -9,7 +9,7 @@ const src = (f) => fs.readFileSync(path.join(__dirname, '../webapp/js', f), 'utf
 const load = () => {
   const auth = 'data:text/javascript,' + encodeURIComponent(src('auth.js'));
   return import('data:text/javascript,' + encodeURIComponent(src('cloud.js')
-    .replace("from './auth.js'", `from ${JSON.stringify(auth)}`).replace("CLOUD_KEY = ''", "CLOUD_KEY = 'pub'")));
+    .replace("from './auth.js'", `from ${JSON.stringify(auth)}`).replace(/CLOUD_KEY = '[^']*'/, "CLOUD_KEY = 'pub'")));
 };
 
 test('sync: envia o local, puxa o mais novo, renova o token', async () => {

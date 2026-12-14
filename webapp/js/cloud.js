@@ -5,7 +5,7 @@
 
 import { OAUTH_BASE as BASE } from './auth.js';
 
-export const CLOUD_KEY = '';
+export const CLOUD_KEY = 'sb_publishable_27EwMw1Lz5lTXXLcAyt04Q_wD5wdnZm';
 const KC = 'mt.op.cloud';       // tokens da conta Google
 const KR = 'mt.cloud.room';     // última cópia de músicos + mixes vinda da Ponte
 const KL = 'mt.cloud.localAt';  // quando os dados deste aparelho mudaram por último
