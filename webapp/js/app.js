@@ -9,7 +9,7 @@ import { el, SETTINGS, saveSettings } from './widgets.js';
 import { CHANNELS, pad2 } from './model.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v30 · 2026-12-14';
+export const APP_VERSION = 'v31 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -418,18 +418,22 @@ class App {
       // o código em texto chega UMA vez: mostra para o operador copiar
       this._showGeneratedCode(m.name || '', m.code, !!m.renew);
     } else if (m.t === 'room.joined') {
-      this._joinView = false; this._myId = m.member.id;
+      this._joinView = false; this._joinArgs = null;
+      clearTimeout(this._joinRetry); clearTimeout(this._joinWatch);
+      this._myId = m.member.id;
       this._myMusician = m.musician || null; // cadastrado? (fone fixo + salvar mix)
       if (m.member.fone != null) { this._myFone = m.member.fone; this._showFoneMix(m.member.fone, true); }
       else this._showTakeFone();
     } else if (m.t === 'room.denied') {
+      const h = this._joinArgs && this._joinArgs.host;
+      this._joinArgs = null; clearTimeout(this._joinRetry); clearTimeout(this._joinWatch);
       const msg = { paused: 'A sala está pausada. Fale com o operador.',
         blocked: 'Seu acesso está bloqueado. Fale com o operador.',
         expired: 'Seu código venceu. Peça um novo ao operador.',
         locked: `Muitas tentativas. Tente de novo em ${m.retryAfter || 30}s.` }[m.reason]
         || 'Código não confere. Confira com o operador.';
       this._toast(msg);
-      if (this._joinView) this._showJoin();
+      this._showJoin(h);
     } else if (m.t === 'room.take.result') {
       if (!m.ok) this._toast(m.reason === 'taken' ? 'Esse fone já foi pego.' : (m.reason === 'fixed' ? 'Seu fone é fixo pelo operador.' : 'Não consegui pegar esse fone.'));
       else { this._myFone = m.fone; this._showFoneMix(m.fone, true); }
@@ -849,16 +853,67 @@ class App {
   }
 
   _doJoin(code, name, host) {
-    const go = () => this._roomSend({ t: 'room.join', code, name });
-    if (this.source) { go(); return; }
-    this._toast('Procurando a mesa…');
     const def = this._bridgeHostPort();
-    const h = host || def.host; const p = def.port;
-    this._probe(h, p, (ok) => {
-      if (ok) { this._saveConn({ host: h, port: p }); this._ensureSource('live', `ws://${h}:${p}`); }
-      else { this._ensureSource('offline', null); } // sem Ponte: entra na sala-demo deste aparelho
-      go();
+    this._joinArgs = { code, name, host: host || def.host, port: def.port };
+    this._attemptJoin();
+  }
+
+  /** Tenta conectar à mesa pela Ponte do operador; mostra "Entrando…" e,
+      se não achar, "Procurando o Monitor Pessoal…" seguindo tentando. */
+  _attemptJoin() {
+    const a = this._joinArgs; if (!a) return;
+    clearTimeout(this._joinRetry); clearTimeout(this._joinWatch);
+    this._showJoinConnecting();
+    // já conectado ao vivo? manda direto
+    if (this.source && this.mode === 'live') { this._roomSend({ t: 'room.join', code: a.code, name: a.name }); this._armJoinWatch(); return; }
+    this._probe(a.host, a.port, (ok) => {
+      if (!this._joinArgs) return; // cancelado
+      if (ok) {
+        this._saveConn({ host: a.host, port: a.port });
+        this._ensureSource('live', `ws://${a.host}:${a.port}`);
+        this._showJoinConnecting();
+        this._roomSend({ t: 'room.join', code: a.code, name: a.name });
+        this._armJoinWatch();
+      } else {
+        this._showJoinSearching();
+        this._joinRetry = setTimeout(() => this._attemptJoin(), 2500);
+      }
     });
+  }
+  /** Se a mesa não responder o join a tempo, volta a procurar. */
+  _armJoinWatch() {
+    clearTimeout(this._joinWatch);
+    this._joinWatch = setTimeout(() => {
+      if (!this._joinArgs) return;
+      this._showJoinSearching();
+      this._joinRetry = setTimeout(() => this._attemptJoin(), 1500);
+    }, 6000);
+  }
+  _cancelJoin(to) {
+    const h = this._joinArgs && this._joinArgs.host;
+    this._joinArgs = null; clearTimeout(this._joinRetry); clearTimeout(this._joinWatch);
+    if (to === 'form') this._showJoin(h); else this._showJoinScan();
+  }
+
+  /** Tela de carregamento do músico (Entrando… / Procurando…). */
+  _showJoinLoad({ title, sub, btnLabel, onBtn, searching }) {
+    this._brandScreen([
+      el('div', { class: 'join-top' }, [el('button', { class: 'brand-back icon', 'aria-label': btnLabel, html: iconArrow(), onclick: onBtn }), el('div', { class: 'join-ttl' }, 'Monitor Pessoal')]),
+      el('div', { class: 'join-load' + (searching ? ' searching' : '') }, [
+        el('div', { class: 'jl-badge' }, [el('span', { class: 'jl-ring' }), el('span', { class: 'jl-ic', html: iconHeadphone() })]),
+        el('h1', { class: 'jl-title' }, title),
+        el('p', { class: 'jl-sub' }, sub),
+      ]),
+      el('button', { class: 'btn join-cancel', onclick: onBtn }, btnLabel),
+    ], { tall: true });
+  }
+  _showJoinConnecting() {
+    this._reshow = () => this._showJoinConnecting();
+    this._showJoinLoad({ title: 'Entrando…', sub: 'Conectando à mesa pelo app do operador. Leva só alguns segundos.', btnLabel: 'Cancelar', onBtn: () => this._cancelJoin('scan') });
+  }
+  _showJoinSearching() {
+    this._reshow = () => this._showJoinSearching();
+    this._showJoinLoad({ title: 'Procurando o Monitor Pessoal…', sub: 'Ainda não encontramos o operador. Confira o endereço e se ele abriu o Monitor Pessoal; seguimos tentando.', btnLabel: 'Voltar', onBtn: () => this._cancelJoin('form'), searching: true });
   }
 
   /** Escolher o fone, quando a sala NÃO abre direto (autoOpen desligado). */
