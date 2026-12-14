@@ -987,3 +987,17 @@ select.field{appearance:none;-webkit-appearance:none;background-image:none}
 .join-load.searching .jl-ic{color:var(--orange);background:color-mix(in srgb,var(--orange) 15%,transparent)}
 .btn.join-cancel{max-width:460px;margin:0 auto;width:100%}
 @keyframes jl-pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.06);opacity:.85}}
+
+/* ===== Bloqueio de orientação por tela (só celular/tablet) =====
+   app e fones: em pé (retrato) · mesa: deitada (paisagem, qualquer lado) */
+.rl{position:fixed;inset:0;z-index:4000;display:none;flex-direction:column;
+  align-items:center;justify-content:center;gap:12px;text-align:center;
+  padding:max(40px,env(safe-area-inset-top)) 40px;background:var(--bg);color:var(--txt)}
+.rl-ic{font-size:56px;color:var(--cyan);line-height:1;animation:rl-spin 2.6s ease-in-out infinite}
+.rl-ttl{font-size:20px;font-weight:800;font-family:var(--font-display)}
+.rl-sub{font-size:14px;color:var(--muted);max-width:280px}
+@keyframes rl-spin{0%,55%{transform:rotate(0)}78%,100%{transform:rotate(-88deg)}}
+@media (pointer:coarse){
+  @media (orientation:landscape){ body:not(.want-landscape) .rl.want-portrait{display:flex} }
+  @media (orientation:portrait){ body.want-landscape .rl.want-land{display:flex} }
+}

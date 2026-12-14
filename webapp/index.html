@@ -19,6 +19,9 @@
 </head>
 <body>
   <div id="app"></div>
+  <!-- Bloqueio de orientação por tela (só em celular/tablet): app e fones em pé, mesa deitada -->
+  <div class="rl want-portrait" aria-hidden="true"><div class="rl-ic">↻</div><div class="rl-ttl">Vire o aparelho em pé</div><div class="rl-sub">Esta tela funciona na vertical.</div></div>
+  <div class="rl want-land" aria-hidden="true"><div class="rl-ic">↻</div><div class="rl-ttl">Vire o aparelho deitado</div><div class="rl-sub">A mesa funciona na horizontal.</div></div>
   <noscript>Este app precisa de JavaScript ativado.</noscript>
   <script type="module" src="js/app.js"></script>
 </body>

@@ -9,7 +9,7 @@ import { el, SETTINGS, saveSettings } from './widgets.js';
 import { CHANNELS, pad2 } from './model.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v33 · 2026-12-14';
+export const APP_VERSION = 'v34 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -129,6 +129,7 @@ class App {
   /** Home do operador: barra lateral no PC, empilhado no celular. */
   _showConnect() {
     this._inRoom = false;
+    this.view = null; document.body.classList.remove('want-landscape');
     this._reshow = () => this._showConnect();
     try { document.documentElement.setAttribute('data-theme', this._dark() ? 'dark' : 'light'); } catch (_) {}
 
@@ -372,6 +373,12 @@ class App {
     else if (v === 'monitor') { this.viewHost.append(this.monitor.el); this.monitor.refresh(); }
     else if (v === 'scenes') this.viewHost.append(this._buildScenes());
     else this.viewHost.append(this._buildConfig());
+    this._applyOrient();
+  }
+
+  /** Só a mesa (mixer) pede paisagem; todas as outras telas ficam em pé. */
+  _applyOrient() {
+    document.body.classList.toggle('want-landscape', this.view === 'mixer' && !!document.querySelector('.view-host .mixer'));
   }
 
   _activeView() { return this.view === 'mixer' ? this.mixer : this.view === 'monitor' ? this.monitor : null; }
