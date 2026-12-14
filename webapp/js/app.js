@@ -10,7 +10,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v40 · 2026-12-14';
+export const APP_VERSION = 'v41 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -61,6 +61,11 @@ const iconArrow = () => _stroke('M5 12h14m-6-6 6 6-6 6');
 const iconHome = () => _stroke('M3 11.5 12 4l9 7.5M5 10v10h5v-6h4v6h5V10');
 const iconHeart = () => '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 21 3.8 13A5.6 5.6 0 1 1 12 5.5a5.6 5.6 0 1 1 8.2 7.5Z"/></svg>';
 /** Marca MixingTech (logo + palavra + subtítulo). */
+// Animações do vídeo de referência: colchetes que giram (carregando) e que emolduram o aparelho com ondas (buscando).
+const mtLoader = () => el('div', { class: 'sp-load', 'aria-hidden': 'true' }, [el('i'), el('b'), el('i')]);
+const mtSearch = () => el('div', { class: 'mt-search', 'aria-hidden': 'true' }, [
+  el('em', { class: 'l a' }), el('em', { class: 'l b' }), el('div', { class: 'ms-core' }, [el('i'), el('b'), el('i')]), el('em', { class: 'r a' }), el('em', { class: 'r b' }),
+]);
 function brandMark() {
   const n = el('div', { class: 'brand' });
   n.innerHTML =
@@ -114,7 +119,7 @@ class App {
     this._reshow = () => this._loading(text, next, ms);
     this._brandScreen([el('div', { class: 'splash' }, [
       brandMark(),
-      el('div', { class: 'sp-load', 'aria-hidden': 'true' }, [el('i'), el('b'), el('i')]),
+      mtLoader(),
       el('div', { class: 'sp-lbl' }, text),
       el('div', { class: 'sp-ver' }, `Versão ${APP_VERSION}`),
     ])]);
@@ -818,7 +823,7 @@ class App {
     this._reshow = () => this._showJoinScan();
     const { host, port } = this._bridgeHostPort();
     const scan = el('div', { class: 'join-scan' });
-    const scanning = () => { scan.innerHTML = ''; scan.className = 'join-scan'; scan.append(el('div', { class: 'js-radar' }, [el('span'), el('span'), el('div', { class: 'js-ic spin', html: iconRefresh() })]), el('b', {}, 'Procurando mesas neste Wi-Fi…'), el('span', {}, 'Leva poucos segundos.')); };
+    const scanning = () => { scan.innerHTML = ''; scan.className = 'join-scan'; scan.append(mtSearch(), el('b', {}, 'Procurando mesas neste Wi-Fi…'), el('span', {}, 'Leva poucos segundos.')); };
     const empty = () => { scan.innerHTML = ''; scan.className = 'join-scan'; scan.append(el('div', { class: 'js-ic', html: iconSearch() }), el('b', {}, 'Nenhuma mesa encontrada'), el('span', {}, 'Digite o endereço do operador abaixo.'),
       el('button', { class: 'op-find-btn js-retry', onclick: run }, [el('span', { class: 'lbl' }, 'Procurar de novo'), el('span', { class: 'spin', html: iconRefresh() })])); };
     const found = () => {
@@ -923,7 +928,7 @@ class App {
     this._brandScreen([
       el('div', { class: 'join-top' }, [el('button', { class: 'brand-back icon', 'aria-label': btnLabel, html: iconArrow(), onclick: onBtn }), el('div', { class: 'join-ttl' }, 'Monitor Pessoal')]),
       el('div', { class: 'join-load' + (searching ? ' searching' : '') }, [
-        el('div', { class: 'jl-badge' }, [el('span', { class: 'jl-ring' }), el('span', { class: 'jl-ic', html: iconHeadphone() })]),
+        searching ? mtSearch() : mtLoader(),
         el('h1', { class: 'jl-title' }, title),
         el('p', { class: 'jl-sub' }, sub),
       ]),
