@@ -12,7 +12,7 @@ const TYPE = (() => {
 })();
 const SKEYS = Object.keys(TYPE);
 
-const typedArg = (addr, v) => {
+export const typedArg = (addr, v) => {
   const t = TYPE[addr] || (Number.isInteger(v) ? 'i' : 'f');
   return t === 'i' ? { i: Math.round(v) } : t === 's' ? { s: String(v) } : { f: Number(v) };
 };
@@ -34,6 +34,20 @@ export const Scenes = {
     this._save(arr.slice(0, 50));
     return this.list();
   },
+
+  /** Importa cenas de um arquivo; só aceita endereços que a mesa conhece. */
+  import(text) {
+    const inc = JSON.parse(text);
+    if (!inc || !Array.isArray(inc.scenes)) throw new Error('arquivo inválido');
+    const ok = inc.scenes.filter((sc) => sc && sc.name && sc.values && typeof sc.values === 'object').map((sc, i) => {
+      const values = {};
+      for (const a of Object.keys(sc.values)) if (a in TYPE) values[a] = sc.values[a];
+      return { name: String(sc.name).slice(0, 40), ts: Date.now() + i, values };
+    });
+    this._save([...ok, ...this.list()].slice(0, 50));
+    return ok.length;
+  },
+  exportJson() { return JSON.stringify({ app: 'MixingTech', kind: 'scenes', scenes: this.list() }); },
 
   remove(ts) { this._save(this.list().filter((s) => s.ts !== ts)); return this.list(); },
 

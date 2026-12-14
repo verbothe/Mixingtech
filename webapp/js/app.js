@@ -5,13 +5,16 @@ import { MixerState } from './state.js';
 import { MixerView, ChannelDetail } from './ui-operator.js';
 import { MonitorView } from './ui-monitor.js';
 import { Scenes, CustomView } from './scenes.js';
+import { download, pickFile } from './ui-layout.js';
+import { Layout } from './layout.js';
+import { ChPresets } from './ch-presets.js';
 import { Cloud } from './cloud.js';
 import { el, SETTINGS, saveSettings } from './widgets.js';
 import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v57 · 2026-12-14';
+export const APP_VERSION = 'v58 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -120,10 +123,13 @@ class App {
   _cloudSoon() { clearTimeout(this._cloudT); this._cloudT = setTimeout(() => this._cloudSync(), 2000); }
   _cloudSync() {
     if (!Auth.session()) return;
-    Cloud.sync(() => ({ scenes: Scenes.list(), customView: CustomView.get() }), (d) => {
+    Cloud.sync(() => ({ scenes: Scenes.list(), customView: CustomView.get(), layout: Layout.get(), layouts: Layout.profiles(), chPresets: { folders: ChPresets.folders(), items: ChPresets.items() } }), (d) => {
       try {
         if (Array.isArray(d.scenes)) localStorage.setItem(Scenes._k, JSON.stringify(d.scenes));
         if (Array.isArray(d.customView)) localStorage.setItem(CustomView._k, JSON.stringify(d.customView));
+        if (d.layout) { localStorage.setItem(Layout._k, JSON.stringify(d.layout)); Layout._cur = null; dispatchEvent(new Event('mt-layout')); }
+        if (Array.isArray(d.layouts)) localStorage.setItem(Layout._pk, JSON.stringify(d.layouts));
+        if (d.chPresets && Array.isArray(d.chPresets.items)) localStorage.setItem(ChPresets._k, JSON.stringify(d.chPresets));
       } catch (_) {}
     }).then((r) => { if (r === 'pulled') { this._toast('Cenas e mixes da sua conta carregadas'); this._sendBackup(); } return Cloud.checkAdmin(); })
       .catch(() => {}) // sem rede ou nuvem fora: tenta de novo na próxima mudança ou quando a internet voltar
@@ -1230,7 +1236,12 @@ class App {
         el('div', { class: 'row' }, [el('label', { style: { flex: '1' } }, ['Nome', nameIn])]),
         saveBtn,
       ]),
-      el('div', { class: 'cfg-card' }, [el('div', { class: 'cfg-head' }, 'CENAS SALVAS'), list]),
+      el('div', { class: 'cfg-card' }, [el('div', { class: 'cfg-head' }, 'CENAS SALVAS'), list,
+        el('div', { class: 'row' }, [
+          el('button', { class: 'btn', onclick: () => download('mixingtech-cenas.json', Scenes.exportJson()) }, 'Exportar arquivo'),
+          el('button', { class: 'btn', onclick: () => pickFile((t) => { try { this._toast(`${Scenes.import(t)} cenas importadas`); refresh(); } catch (_) { this._toast('Arquivo de cenas inválido'); } }) }, 'Importar arquivo'),
+        ]),
+      ]),
     ]);
   }
 

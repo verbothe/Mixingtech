@@ -13,6 +13,9 @@ import { EqView } from './eq-view.js';
 import { EQ_TYPES, isCutType, channelEqDb } from './dsp.js';
 import { CHANNELS, BUSES, FX, pad2 } from './model.js';
 import { CustomView } from './scenes.js';
+import { Layout, chBanks, SOF } from './layout.js';
+import { openLayoutEditor, download, pickFile } from './ui-layout.js';
+import { ChPresets, SCOPES, DEFAULT_SCOPE, capture, applyTo } from './ch-presets.js';
 import { PRESETS, applyPreset } from './presets.js';
 import { FX_TYPES, FX_PRESETS, fxParams, isDelayType, isReverbType, hallDecayS, delayTimeValue } from './fx-defs.js';
 // escala impressa sobre o medidor horizontal (esquerda → direita)
@@ -27,6 +30,7 @@ const MT_MARK = '<svg class="mt-mark" viewBox="0 0 106 116" fill="none">'
 const _si = (d, w) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const NAV_ICONS = {
   scenes: _si('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/>'),
+  layout: _si('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/>'),
   gear: _si('<circle cx="12" cy="12" r="3.1"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
 };
 
@@ -54,11 +58,19 @@ class Strip {
       : '/lr';
     this.solo = false;
     const vert = this.orient === 'v';
+    // DCA no X-Air: /dca/N/fader e /dca/N/on (sem /mix)
+    this.faderAddr = kind === 'dca' ? `${this.prefix}/fader` : `${this.prefix}/mix/fader`;
+    this.onAddr = kind === 'dca' ? `${this.prefix}/on` : `${this.prefix}/mix/on`;
+    this.ha = `/headamp/${pad2(index)}/gain`;
+    // Sends on Fader: o fader do canal passa a controlar o envio para um AUX/FX ou o ganho
+    this.sof = kind === 'ch' ? opts.sof || null : null;
+    if (this.sof) this.faderAddr = this.sof.send ? `${this.prefix}/mix/${pad2(this.sof.send)}/level` : this.ha;
+    this.stripCfg = opts.strip || [{ key: 'mini', on: true }, { key: 'ms', on: true }];
 
     this.muteBtn = el('button', { class: 'msbtn mute', onclick: (e) => { e.stopPropagation(); this._toggleMute(); } }, 'M');
     this.soloBtn = el('button', { class: 'msbtn solo', onclick: (e) => { e.stopPropagation(); this.solo = !this.solo; this.soloBtn.classList.toggle('on', this.solo); } }, 'S');
 
-    this.fader = new Fader({ vertical: vert, onInput: (v) => this.source.send(`${this.prefix}/mix/fader`, [{ f: v }]) });
+    this.fader = new Fader({ vertical: vert, onInput: (v) => this.source.send(this.faderAddr, [{ f: v }]) });
     this.meter = new Meter({ vertical: vert, width: vert ? 10 : 300, height: vert ? 160 : 8 });
 
     this.typeEl = el('div', { class: 'chx-type' });
@@ -102,14 +114,36 @@ class Strip {
       el('div', { class: 'vstrip-meter' }, [this.clipEl, el('div', { class: 'vmeter-row' }, [this.meter.canvas])]),
     ]);
     // canal: mini gráficos de EQ, gate e comp acima do M/S (visão geral da mesa)
-    this.miniCv = this.kind === 'ch' ? el('canvas', { class: 'vstrip-mini' }) : null;
+    // partes de cima da tira, na ordem e com a visibilidade do editor de layout
+    const ch = this.kind === 'ch', top = [];
+    for (const { key, on } of this.stripCfg) {
+      if (!on) continue;
+      if (key === 'mini' && ch) { this.miniCv = el('canvas', { class: 'vstrip-mini' }); top.push(this.miniCv); }
+      if (key === 'gain' && ch) { this.gainK = this._mini('GAIN', this.ha, fmtGain, 0.3); top.push(this.gainK.el); }
+      if (key === 'pan' && ch) { this.panK = this._mini('PAN', `${this.prefix}/mix/pan`, fmtPan, 0.5); top.push(this.panK.el); }
+      if (key === 'ms') top.push(el('div', { class: 'vstrip-ms' }, [this.muteBtn, this.soloBtn]));
+    }
     if (this.miniCv) requestAnimationFrame(() => this._drawMini());
     this.dbEl = el('div', { class: 'vstrip-db' });
     this.foot = el('div', { class: 'vstrip-foot' }, [el('div', { class: 'fin' }, finKids)]);
-    this.el = el('div', { class: 'vstrip ' + this.kind + (this.pairLabel ? ' linked' : '') }, [
-      this.miniCv, el('div', { class: 'vstrip-ms' }, [this.muteBtn, this.soloBtn]),
-      body, this.dbEl, this.foot,
+    this.el = el('div', { class: 'vstrip ' + this.kind + (this.pairLabel ? ' linked' : '') + (this.sof ? ' sof' : '') }, [
+      ...top, body, this.dbEl, this.foot,
     ]);
+  }
+
+  /** Mini controle deslizante (pan / ganho) na tira; toque duplo volta ao padrão. */
+  _mini(label, addr, fmt, dflt) {
+    const inp = el('input', { type: 'range', min: '0', max: '1', step: '0.005', 'aria-label': label });
+    const val = el('span', { class: 'vk-v' });
+    const send = (v) => { this.source.send(addr, [{ f: v }]); val.textContent = fmt(v); };
+    inp.addEventListener('input', () => send(+inp.value));
+    inp.addEventListener('dblclick', () => { inp.value = dflt; send(dflt); });
+    inp.addEventListener('click', (e) => e.stopPropagation());
+    return {
+      el: el('div', { class: 'vk' }, [el('span', { class: 'vk-l' }, label), inp, val]),
+      set: (v) => { inp.value = v; val.textContent = fmt(v); },
+      addr, dflt,
+    };
   }
 
   /** Mini gráficos: EQ em cima; gate e comp lado a lado embaixo. */
@@ -144,8 +178,8 @@ class Strip {
   }
 
   _toggleMute() {
-    const on = this.state.get(`${this.prefix}/mix/on`, 1);
-    this.source.send(`${this.prefix}/mix/on`, [{ i: on ? 0 : 1 }]);
+    const on = this.state.get(this.onAddr, 1);
+    this.source.send(this.onAddr, [{ i: on ? 0 : 1 }]);
   }
 
   _typeLabel() {
@@ -165,10 +199,11 @@ class Strip {
 
   update() {
     const s = this.state;
-    const fader = s.get(`${this.prefix}/mix/fader`, 0.75);
-    const on = s.get(`${this.prefix}/mix/on`, 1);
+    const fader = s.get(this.faderAddr, this.sof ? (this.sof.send ? 0.4 : 0.3) : 0.75);
+    const on = s.get(this.onAddr, 1);
     this.fader.set(fader);
-    this.dbEl.textContent = fmtDb(fader) + ' dB';
+    this.dbEl.textContent = this.sof && !this.sof.send ? fmtGain(fader) + ' dB' : fmtDb(fader) + ' dB';
+    for (const k of [this.gainK, this.panK]) if (k) k.set(s.get(k.addr, k.dflt));
     this.typeEl.textContent = this._typeLabel();
     this.nameEl.textContent = s.get(`${this.prefix}/config/name`, this._defName());
     // cor do rótulo: DCA verde, Master vermelho; demais fundo branco + faixa na borda
@@ -184,6 +219,8 @@ class Strip {
     this.el.classList.toggle('mg-muted', mgMuted);
     if (this.miniCv) this._drawMini();
   }
+  /** Este endereço mexe nesta tira? (o ganho mora em /headamp, fora do prefixo) */
+  watches(a) { return a.startsWith(this.prefix + '/') || (this.kind === 'ch' && a === this.ha); }
   setActiveMutes(mask) { this.activeMutes = mask; this.update(); }
   setMeter(v) {
     this.meter.setLevel(v);
@@ -203,13 +240,8 @@ export class MixerView {
     this.spillDca = null;  // DCA em "spill" (mostrando só seus canais)
     this.customView = CustomView.get(); // canais da aba "MINHA"
 
-    this.groups = [
-      { key: 'ch', label: 'CH', kind: 'ch', count: CHANNELS },
-      { key: 'aux', label: 'AUX', kind: 'bus', count: BUSES },
-      { key: 'fx', label: 'AUX IN · FX', kind: 'fx', count: FX },
-      { key: 'dca', label: 'DCA', kind: 'dca', count: 4 },
-      { key: 'master', label: 'MASTER', kind: 'lr', count: 1 },
-    ];
+    this.layout = Layout.get();
+    this.sofKey = ''; // '' = fader controla o volume (Main); senão um item de SOF
 
     // ---- barra de topo da mesa: logo (= Início) • MIXER/FADERS/METERS • status ----
     const topLogo = el('button', { class: 'mt-logo', title: 'Início', onclick: () => this.onHome() }); topLogo.innerHTML = MT_MARK;
@@ -218,6 +250,8 @@ export class MixerView {
     topScenes.innerHTML = NAV_ICONS.scenes;
     const topMon = el('button', { class: 'mt-ico', title: 'Meu Fone', onclick: () => this.onMonitor() });
     topMon.innerHTML = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/><rect x="17" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/></svg>';
+    const topLay = el('button', { class: 'mt-ico', title: 'Editar layout', onclick: () => openLayoutEditor(toast) });
+    topLay.innerHTML = NAV_ICONS.layout;
     const topGear = el('button', { class: 'mt-ico', title: 'Configurações', onclick: () => this.onConfig() });
     topGear.innerHTML = NAV_ICONS.gear;
 
@@ -231,14 +265,12 @@ export class MixerView {
     }));
 
     // abas de banco (CH / AUX / AUX IN·FX / DCA / MASTER) + MINHA
-    this.topTabsEl = el('div', { class: 'mix-tabs' }, this.groups.map((g) => {
-      g._topTab = el('button', { class: 'mix-tab', onclick: () => this.setGroup(g.key) }, g.label);
-      g._railTab = g._topTab; // compat: render() referencia _railTab
-      return g._topTab;
-    }));
+    this.topTabsEl = el('div', { class: 'mix-tabs' });
     this.customTab = el('button', { class: 'mix-tab custom', onclick: () => this.setGroup('custom') }, 'MINHA');
-    this.topTabsEl.append(this.customTab);
-    this.topTabsEl.append(el('button', { class: 'mix-tab plus', title: 'Montar a minha view', onclick: () => this._editCustomView() }, '+'));
+    this.plusTab = el('button', { class: 'mix-tab plus', title: 'Montar a minha view', onclick: () => this._editCustomView() }, '+');
+    // Sends on Fader: o que os faders dos canais controlam
+    this.sofSel = el('select', { class: 'sof-sel', title: 'Os faders controlam', onchange: () => { this.sofKey = this.sofSel.value; this.render(); } });
+    this.modeTabsEl.append(this.sofSel); // fica na barra MIXER/FADERS/METERS, onde sobra espaço
 
     // ---- barra de MUTE GROUPS (sempre visível, igual aos consoles) ----
     this.mgBtns = [];
@@ -253,7 +285,7 @@ export class MixerView {
       el('div', { class: 'mt-head' }, [
         topLogo, el('div', { class: 'mt-title' }, 'Mesa'),
         this.modeTabsEl,
-        this.topStatus, topScenes, topMon, topGear,
+        this.topStatus, topScenes, topLay, topMon, topGear,
       ]),
       el('div', { class: 'mix-tabrow' }, [this.topTabsEl, this.muteBar]),
     ]);
@@ -270,8 +302,40 @@ export class MixerView {
     this.orient = 'v';
 
     this.state.subscribeAny((address) => this._onChange(address));
+    addEventListener('mt-layout', () => { this.layout = Layout.get(); this._applyLayout(); this.render(); });
+    this._applyLayout();
     this.setMode('mixer');
     this.render();
+  }
+
+  /** Monta as abas (camadas) e a lista do "fader controla" a partir do layout salvo. */
+  _applyLayout() {
+    const L = this.layout, G = [];
+    for (const { key, on } of L.layers) {
+      if (!on) continue;
+      if (key === 'ch') {
+        const banks = chBanks(L.perLayer, CHANNELS);
+        banks.forEach(([a, b]) => G.push({ key: banks.length > 1 ? `ch${a}` : 'ch', label: banks.length > 1 ? `CH ${a}-${b}` : 'CH', kind: 'ch', from: a, to: b }));
+      } else if (key === 'aux') G.push({ key, label: 'AUX', kind: 'bus', from: 1, to: BUSES });
+      else if (key === 'fx') G.push({ key, label: 'AUX IN · FX', kind: 'fx', from: 1, to: FX });
+      else if (key === 'dca') G.push({ key, label: 'DCA', kind: 'dca', from: 1, to: 4 });
+      else if (key === 'master') G.push({ key, label: 'MASTER', kind: 'lr', from: 1, to: 1 });
+    }
+    if (!G.length) G.push({ key: 'ch', label: 'CH', kind: 'ch', from: 1, to: CHANNELS }); // nunca fica sem mesa
+    this.groups = G;
+    this.topTabsEl.innerHTML = '';
+    for (const g of G) {
+      g._topTab = g._railTab = el('button', { class: 'mix-tab', onclick: () => this.setGroup(g.key) }, g.label);
+      this.topTabsEl.append(g._topTab);
+    }
+    this.topTabsEl.append(this.customTab, this.plusTab);
+    if (this.group !== 'custom' && !G.some((g) => g.key === this.group)) this.group = G[0].key;
+    const vis = L.sof.filter((x) => x.on).map((x) => SOF.find((d) => d.key === x.key));
+    if (!vis.some((d) => d.key === this.sofKey)) this.sofKey = '';
+    this.sofSel.innerHTML = '';
+    for (const d of [{ key: '', label: 'Fader: Main' }, ...vis]) this.sofSel.append(el('option', { value: d.key }, d.key ? `Fader: ${d.label}` : d.label));
+    this.sofSel.value = this.sofKey;
+    this.sofSel.style.display = vis.length ? '' : 'none';
   }
 
   _curGroup() { return this.groups.find((g) => g.key === this.group); }
@@ -329,7 +393,7 @@ export class MixerView {
         el('button', { class: 'cv-btn primary', onclick: () => {
           this.customView = sel.slice(); CustomView.set(this.customView);
           if (this.customView.length) this.group = 'custom';
-          else if (this.group === 'custom') this.group = 'ch';
+          else if (this.group === 'custom') this.group = this.groups[0].key;
           close(); this.render();
         } }, 'Salvar'),
       ]),
@@ -392,10 +456,10 @@ export class MixerView {
     const g = this._curGroup();
     const linkPrefix = g.kind === 'ch' ? 'chlink' : g.kind === 'bus' ? 'buslink' : null;
     const items = [];
-    let i = 1;
-    while (i <= g.count) {
+    let i = g.from;
+    while (i <= g.to) {
       let pairLabel = null, step = 1;
-      if (linkPrefix && i % 2 === 1 && i + 1 <= g.count && this.state.get(`/config/${linkPrefix}/${i}-${i + 1}`, 0)) {
+      if (linkPrefix && i % 2 === 1 && i + 1 <= g.to && this.state.get(`/config/${linkPrefix}/${i}-${i + 1}`, 0)) {
         pairLabel = `${i}&${i + 1}`; step = 2;
       }
       items.push({ kind: g.kind, index: g.kind === 'lr' ? 1 : i, pairLabel });
@@ -421,7 +485,7 @@ export class MixerView {
     this.stripsEl.innerHTML = '';
     this.visible = [];
     for (const it of this._stripItems()) {
-      const st = new Strip(it.kind, it.index, this.state, this.source, (c) => this.onOpenDetail(c), { pairLabel: it.pairLabel, orient: this.orient });
+      const st = new Strip(it.kind, it.index, this.state, this.source, (c) => this.onOpenDetail(c), { pairLabel: it.pairLabel, orient: this.orient, strip: this.layout.strip, sof: SOF.find((d) => d.key === this.sofKey) });
       if (st.kind === 'ch') { st.setActiveMutes(this.muteActive); if (st.index === this.selected) st.el.classList.add('selected'); }
       // tocar no rótulo de um DCA faz "spill": mostra só os canais dele
       if (st.kind === 'dca') {
@@ -486,7 +550,7 @@ export class MixerView {
       for (const st of this.visible) if (st.kind === 'ch') st.setActiveMutes(this.muteActive);
       return;
     }
-    for (const st of this.visible) if (address.startsWith(st.prefix + '/')) st.update();
+    for (const st of this.visible) if (st.watches(address)) st.update();
   }
 
   // Mapeia o banco 1 do X-Air (40 valores) para cada tira.
@@ -727,13 +791,68 @@ export class ChannelDetail {
         el('span', { class: 'pre-nm' }, p.name),
         el('span', { class: 'pre-grp' }, p.grp),
       ])));
+    const inst = el('div', {}, [el('div', { class: 'cv-sub' }, 'Um ponto de partida de EQ, low cut, gate e compressor por instrumento. Ajuste fino depois.'), grid]);
+    const mine = this._myPresets(close);
+    const body = el('div', {}, [inst]);
+    const tabs = [['MEUS PRESETS', mine], ['INSTRUMENTOS', inst]].map(([t, pane]) => el('button', { class: 'dtab', onclick: (e) => {
+      body.replaceChildren(pane); for (const b of e.target.parentNode.children) b.classList.toggle('active', b === e.target);
+    } }, t));
     const sheet = el('div', { class: 'cv-sheet' }, [
-      el('div', { class: 'cv-head' }, [el('b', {}, `Presets — CH ${this.ch}`), el('button', { class: 'cv-x', onclick: close }, '✕')]),
-      el('div', { class: 'cv-sub' }, 'Um ponto de partida de EQ, low cut, gate e compressor por instrumento. Ajuste fino depois.'),
-      grid,
+      el('div', { class: 'cv-head' }, [el('b', {}, `Presets — CH ${this.ch}`), el('button', { class: 'cv-x', 'aria-label': 'Fechar', onclick: close }, '✕')]),
+      el('div', { class: 'lay-tabs' }, tabs), body,
     ]);
+    tabs[0].click();
     const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
     document.body.append(ov);
+  }
+
+  /** Presets do usuário para o canal: escopo (o que salvar/carregar), pastas, arquivo. */
+  _myPresets(close) {
+    let scope; try { scope = JSON.parse(localStorage.getItem('mt.chpresets.scope')) || DEFAULT_SCOPE.slice(); } catch (_) { scope = DEFAULT_SCOPE.slice(); }
+    let folder = '';
+    const wrap = el('div');
+    const draw = () => {
+      const chips = el('div', { class: 'scope-grid' }, SCOPES.map((sc) => el('button', {
+        class: 'scope-b' + (scope.includes(sc.key) ? ' on' : ''),
+        onclick: () => { scope = scope.includes(sc.key) ? scope.filter((k) => k !== sc.key) : [...scope, sc.key]; localStorage.setItem('mt.chpresets.scope', JSON.stringify(scope)); draw(); },
+      }, sc.label)));
+      const nameIn = el('input', { class: 'lay-in', placeholder: `Nome do preset${folder ? ' em ' + folder : ''}`, maxlength: '40' });
+      const save = el('button', { class: 'lay-vis on', onclick: () => {
+        const n = nameIn.value.trim(); if (!n) { nameIn.focus(); return; }
+        if (!scope.length) { toast('Escolha pelo menos um item do escopo'); return; }
+        ChPresets.save(n, folder, scope.slice(), capture(this.state, this.ch, scope)); toast(`Preset "${n}" salvo`); draw();
+      } }, 'Salvar');
+      const folderIn = el('input', { class: 'lay-in', placeholder: 'Nova pasta', maxlength: '30' });
+      const rows = el('div', { class: 'lay-list' });
+      if (folder) rows.append(el('button', { class: 'lay-row pfold', onclick: () => { folder = ''; draw(); } }, [el('span', { class: 'pf-ic' }, '‹'), el('span', { class: 'lay-nm' }, `Voltar (pasta ${folder})`)]));
+      else for (const f of ChPresets.folders()) rows.append(el('div', { class: 'lay-row pfold' }, [
+        el('button', { class: 'lay-nm pf-open', onclick: () => { folder = f; draw(); } }, [el('span', { class: 'pf-ic' }, '📁'), ` ${f}`]),
+        el('button', { class: 'cv-rm', title: 'Apagar pasta', 'aria-label': 'Apagar pasta', onclick: () => { if (confirm(`Apagar a pasta "${f}" e os presets dela?`)) { ChPresets.removeFolder(f); draw(); } } }, '✕'),
+      ]));
+      const items = ChPresets.items().filter((p) => (p.folder || '') === folder);
+      if (!items.length && !(folder ? 0 : ChPresets.folders().length)) rows.append(el('div', { class: 'cv-empty' }, 'Nenhum preset aqui ainda. Ajuste o canal, escolha o escopo e toque em Salvar.'));
+      for (const p of items) rows.append(el('div', { class: 'lay-row' }, [
+        el('span', { class: 'lay-nm' }, [el('b', {}, p.name), el('small', {}, (p.scopes || []).map((k) => (SCOPES.find((x) => x.key === k) || {}).label || k).join(', '))]),
+        el('button', { class: 'lay-vis on', onclick: () => {
+          const n = applyTo(p, this.ch, scope, this.state, this.source);
+          if (!n) { toast('Nada do escopo marcado está neste preset'); return; }
+          close(); this.refresh(); toast(`"${p.name}" carregado no CH ${this.ch}`);
+        } }, 'Carregar'),
+        el('button', { class: 'cv-rm', title: 'Apagar', 'aria-label': 'Apagar', onclick: () => { ChPresets.remove(p.ts); draw(); } }, '✕'),
+      ]));
+      wrap.replaceChildren(...[
+        el('div', { class: 'cv-lbl' }, 'ESCOPO — O QUE SALVAR E CARREGAR'), chips,
+        el('div', { class: 'lay-line' }, [nameIn, save]),
+        folder ? null : el('div', { class: 'lay-line' }, [folderIn, el('button', { class: 'lay-vis', onclick: () => { if (folderIn.value.trim()) { ChPresets.addFolder(folderIn.value); draw(); } } }, '+ Pasta')]),
+        rows,
+        el('div', { class: 'cv-foot' }, [
+          el('button', { class: 'cv-btn ghost', onclick: () => download('mixingtech-presets-canal.json', ChPresets.exportJson()) }, 'Exportar arquivo'),
+          el('button', { class: 'cv-btn ghost', onclick: () => pickFile((t) => { try { toast(`${ChPresets.import(t)} presets importados`); draw(); } catch (_) { toast('Arquivo de presets inválido'); } }) }, 'Importar arquivo'),
+        ]),
+      ].filter(Boolean));
+    };
+    draw();
+    return wrap;
   }
 
   setTab(t) {
