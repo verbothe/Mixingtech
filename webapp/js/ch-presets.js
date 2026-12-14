@@ -16,7 +16,7 @@ export const DEFAULT_SCOPE = ['preamp', 'gate', 'eq', 'dyn'];
 /** Escopo de um endereço relativo ao canal ('/eq/1/f', '@ha/gain'…). */
 export function scopeOf(rel) {
   if (rel.startsWith('@ha/')) return 'headamp';
-  if (rel === '/config/name' || rel === '/config/color') return 'name';
+  if (rel === '/config/name' || rel === '/config/color' || rel === '/config/icon') return 'name';
   const m = /^\/(config|preamp|gate|eq|dyn|insert|grp)\//.exec(rel);
   if (m) return { grp: 'groups' }[m[1]] || m[1];
   if (/^\/mix\/\d\d\//.test(rel)) return 'sends';

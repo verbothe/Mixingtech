@@ -25,6 +25,7 @@ function defaultState() {
     set(`${ch}/mix/lr`, 'i', 1);
     set(`${ch}/config/name`, 's', `Canal ${c}`);
     set(`${ch}/config/color`, 'i', (c % 15) + 1);
+    set(`${ch}/config/icon`, 'i', 1); // 1..74 (lista de ícones da mesa)
     set(`${ch}/config/insrc`, 'i', c - 1);
     set(`/headamp/${pad2(c)}/gain`, 'f', 0.3);
     set(`/headamp/${pad2(c)}/phantom`, 'i', 0);

@@ -39,13 +39,18 @@ export function saveSettings() {
   try { localStorage.setItem('xair.settings', JSON.stringify(SETTINGS)); } catch (_) {}
 }
 
-/** Paleta de cores de canal (inspirada em consoles digitais; cores próprias). */
-export const CHANNEL_COLORS = [
-  '#6b7280', '#ef4444', '#22c55e', '#eab308', '#3b82f6', '#ec4899',
-  '#06b6d4', '#f1f5f9', '#b91c1c', '#15803d', '#a16207', '#1d4ed8',
-  '#be185d', '#0e7490', '#94a3b8',
+/** Cores do scribble strip da X-Air (/config/color 0..15: 0-7 cores, 8-15 invertidas). */
+export const XAIR_COLORS = [
+  { name: 'Preto', hex: '#2a3340' }, { name: 'Vermelho', hex: '#ef4444' }, { name: 'Verde', hex: '#22c55e' }, { name: 'Amarelo', hex: '#eab308' },
+  { name: 'Azul', hex: '#3b82f6' }, { name: 'Magenta', hex: '#d946ef' }, { name: 'Ciano', hex: '#06b6d4' }, { name: 'Branco', hex: '#f1f5f9' },
 ];
-export const colorFor = (i) => CHANNEL_COLORS[(i - 1 + CHANNEL_COLORS.length) % CHANNEL_COLORS.length];
+export const colorFor = (i) => XAIR_COLORS[((i % 8) + 8) % 8].hex;
+/** Estilo do rótulo: cor cheia, ou invertida (fundo escuro, letra e borda coloridas). */
+export function colorStyle(i) {
+  const k = ((i % 8) + 8) % 8, hex = XAIR_COLORS[k].hex;
+  if (i >= 8) return { background: '#0b1017', color: k === 0 ? '#e5e7eb' : hex, borderColor: k === 0 ? '#e5e7eb' : hex };
+  return { background: hex, color: [0, 1, 4, 5].includes(k) ? '#fff' : '#0b1017', borderColor: hex };
+}
 
 /**
  * Fader com arraste (mouse e toque). Vertical por padrão.

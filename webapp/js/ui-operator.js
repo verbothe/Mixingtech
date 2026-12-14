@@ -1,7 +1,8 @@
 // ui-operator.js — Mixer (abas CH/AUX/FX/MASTER) e tela de canal
 // (INPUT/EQ/GATE/COMP/SENDS). Visual inspirado no AX Control. Tela estática.
 
-import { el, Fader, Meter, colorFor, clamp, faderScale } from './widgets.js';
+import { el, Fader, Meter, colorStyle, clamp, faderScale } from './widgets.js';
+import { openScribble, onLongPress, iconGlyph } from './scribble.js';
 import {
   fmtDb, fmtHz, fmtPan, fmtGain, fmtHpf,
   fmtGateThr, fmtGateRange, fmtAtk, fmtHold, fmtRel,
@@ -30,6 +31,7 @@ const MT_MARK = '<svg class="mt-mark" viewBox="0 0 106 116" fill="none">'
 const _si = (d, w) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const NAV_ICONS = {
   scenes: _si('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/>'),
+  grid: _si('<rect x="4" y="4" width="4" height="4" rx="1"/><rect x="10" y="4" width="4" height="4" rx="1"/><rect x="16" y="4" width="4" height="4" rx="1"/><rect x="4" y="10" width="4" height="4" rx="1"/><rect x="10" y="10" width="4" height="4" rx="1"/><rect x="16" y="10" width="4" height="4" rx="1"/><rect x="4" y="16" width="4" height="4" rx="1"/><rect x="10" y="16" width="4" height="4" rx="1"/><rect x="16" y="16" width="4" height="4" rx="1"/>'),
   gear: _si('<circle cx="12" cy="12" r="3.1"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
 };
 
@@ -74,7 +76,8 @@ class Strip {
 
     this.typeEl = el('div', { class: 'chx-type' });
     this.nameEl = el('div', { class: 'chx-name' });
-    const finKids = this.pairLabel ? [el('span', { class: 'chx-link' }, '◎'), this.typeEl, this.nameEl] : [this.typeEl, this.nameEl];
+    this.iconEl = kind === 'ch' ? el('span', { class: 'chx-ic', 'aria-hidden': 'true' }) : null;
+    const finKids = this.pairLabel ? [el('span', { class: 'chx-link' }, '◎'), this.typeEl, this.nameEl] : [this.iconEl, this.typeEl, this.nameEl].filter(Boolean);
 
     if (vert) this._buildVertical(finKids); else this._buildHorizontal(finKids);
 
@@ -83,6 +86,11 @@ class Strip {
       this.foot.style.cursor = 'pointer';
       this.foot.addEventListener('click', () => onOpen(kind === 'ch' ? index : kind === 'lr' ? 'lr' : `${kind}:${index}`));
     }
+    // tocar e segurar no rótulo: nome, cor e ícone (scribble strip)
+    onLongPress(this.foot, () => openScribble({
+      state, source, prefix: this.prefix, title: this._typeLabel(), defName: this._defName(),
+      icon: kind === 'ch', color: kind === 'ch' || kind === 'bus' || kind === 'dca',
+    }));
     this.update();
   }
 
@@ -208,8 +216,14 @@ class Strip {
     // cor do rótulo: DCA verde, Master vermelho; demais fundo branco + faixa na borda
     const edge = (c) => this.foot.style.setProperty('--edge', c);
     if (this.kind === 'lr') { this.foot.style.background = 'var(--red)'; edge('var(--red)'); this.foot.classList.add('dark'); }
-    else if (this.kind === 'dca') { this.foot.style.background = 'var(--green)'; edge('var(--green)'); }
-    else { this.foot.style.background = '#eef2f6'; edge(this.pairLabel ? 'var(--orange)' : colorFor(s.get(`${this.prefix}/config/color`, this.index))); }
+    else if (this.kind === 'fx') { this.foot.style.background = '#eef2f6'; edge('var(--purple, #8b5cf6)'); }
+    else { // cor da mesa (0-7 cheia, 8-15 invertida), igual ao scribble strip
+      const st = colorStyle(s.get(`${this.prefix}/config/color`, this.kind === 'dca' ? 2 : this.index));
+      Object.assign(this.foot.style, { background: st.background, color: st.color });
+      this.foot.classList.add('sc');
+      edge(this.pairLabel ? 'var(--orange)' : st.borderColor);
+    }
+    if (this.iconEl) this.iconEl.textContent = iconGlyph(s.get(`${this.prefix}/config/icon`, 1));
     // mute efetivo: mute próprio OU pertence a um Mute Group ativo
     const memb = this.kind === 'ch' ? s.get(`${this.prefix}/grp/mute`, 0) : 0;
     const mgMuted = !!(memb & this.activeMutes);
@@ -249,6 +263,8 @@ export class MixerView {
     topScenes.innerHTML = NAV_ICONS.scenes;
     const topMon = el('button', { class: 'mt-ico', title: 'Meu Fone', onclick: () => this.onMonitor() });
     topMon.innerHTML = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/><rect x="17" y="14" width="4" height="6" rx="1.5" fill="currentColor" stroke="none"/></svg>';
+    const topQuick = el('button', { class: 'mt-ico', title: 'Mute Groups / FX Tap', 'aria-label': 'Mute Groups e FX Tap', onclick: () => this._openQuick() });
+    topQuick.innerHTML = NAV_ICONS.grid;
     const topGear = el('button', { class: 'mt-ico', title: 'Configurações', onclick: () => this.onConfig() });
     topGear.innerHTML = NAV_ICONS.gear;
 
@@ -275,7 +291,7 @@ export class MixerView {
       el('div', { class: 'mt-head' }, [
         topLogo, el('div', { class: 'mt-title' }, 'Mesa'),
         this.modeTabsEl,
-        this.topStatus, topScenes, topMon, topGear,
+        this.topStatus, topQuick, topScenes, topMon, topGear,
       ]),
       el('div', { class: 'mix-tabrow' }, [this.topTabsEl]), // Mute Groups saíram do topo: mais espaço para as abas e a barra MIX
     ]);
@@ -332,9 +348,7 @@ export class MixerView {
       class: 'mode-tab' + (this.sofKey === d.key ? ' active' : '') + (d.key ? '' : ' main'),
       onclick: () => { this.sofKey = d.key; this.render(); },
     }, [el('b', {}, d.key ? d.label.toUpperCase() : 'MIX'), d.key ? el('small', {}, nm(d)) : null]);
-    // no fim da gaveta: Mute Groups 1..4 (escondidos até arrastar, sem roubar espaço)
-    this.modeTabsEl.replaceChildren(btn({ key: '' }), ...(this.sofVis.length ? [el('span', { class: 'mix-sep' })] : []), ...this.sofVis.map(btn),
-      el('span', { class: 'mix-sep' }), el('span', { class: 'mg-cap' }, 'MUTES'), ...this.mgBtns);
+    this.modeTabsEl.replaceChildren(btn({ key: '' }), ...(this.sofVis.length ? [el('span', { class: 'mix-sep' })] : []), ...this.sofVis.map(btn));
     const a = this.modeTabsEl.querySelector('.active');
     if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
@@ -508,6 +522,58 @@ export class MixerView {
     if (this.group === 'fx' && this.spillDca == null) {
       this.stripsEl.append(this._buildTapPanel());
     }
+  }
+
+  // ---- painel rápido: Mute Groups (tocar = liga/desliga, segurar = escolher canais) e FX Tap ----
+  _openQuick() {
+    const s = this.state, taps = {};
+    const fxTime = (f) => {
+      const t = s.get(`/fx/${f}/type`, 0);
+      if (isDelayType(t)) return { ms: 1 + 2999 * s.get(`/fx/${f}/par/02`, 0.5), par: '02', set: (ms) => delayTimeValue(Math.min(3000, ms)) };
+      if (isReverbType(t)) return { ms: 200 * s.get(`/fx/${f}/par/01`, 0.5), par: '01', set: (ms) => Math.min(1, ms / 200), pre: true };
+      return null;
+    };
+    const mg = el('div', { class: 'qp-grid' }), fx = el('div', { class: 'qp-grid' }), extra = el('div');
+    const members = (g) => {
+      const bit = 1 << (g - 1);
+      extra.replaceChildren(el('div', { class: 'qp-sec' }, `Canais no Mute Group ${g}`), el('div', { class: 'qp-chs' }, Array.from({ length: CHANNELS }, (_, i) => {
+        const a = `/ch/${pad2(i + 1)}/grp/mute`, on = !!(s.get(a, 0) & bit);
+        return el('button', { class: 'qp-ch' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => {
+          const v = s.get(a, 0) ^ bit; this.source.send(a, [{ i: v }]); s.applyOsc({ address: a, args: [{ i: v }] }); members(g);
+        } }, `${i + 1} ${this._chName(i + 1)}`);
+      })));
+    };
+    const draw = () => {
+      mg.replaceChildren(...[1, 2, 3, 4].map((g) => {
+        const b = el('button', { class: 'qp-mg' + (s.get(`/config/mute/${g}`, 0) ? ' on' : ''), onclick: () => { this._toggleMute(g); setTimeout(draw, 60); } }, String(g));
+        onLongPress(b, () => members(g));
+        return b;
+      }));
+      fx.replaceChildren(...[1, 2, 3, 4].map((f) => {
+        const tm = fxTime(f), name = FX_TYPES[s.get(`/fx/${f}/type`, 0)] || `FX ${f}`;
+        const b = el('button', { class: 'qp-tap' + (tm ? '' : ' off'), onclick: () => {
+          if (!tm) { toast(`${name} não tem tempo para ajustar.`); return; }
+          const now = Date.now(), l = taps[f] = (taps[f] && now - taps[f][taps[f].length - 1] < 2000 ? taps[f] : []);
+          l.push(now); if (l.length > 6) l.shift();
+          b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 110);
+          if (l.length < 2) return;
+          const ms = (l[l.length - 1] - l[0]) / (l.length - 1), a = `/fx/${f}/par/${tm.par}`, v = tm.set(ms);
+          this.source.send(a, [{ f: v }]); s.applyOsc({ address: a, args: [{ f: v }] }); draw();
+        } }, [el('b', {}, name), tm ? el('span', {}, `${Math.round(tm.ms)} ms${tm.pre ? ' pré' : ''}`) : el('span', {}, 'sem tempo'), tm && !tm.pre ? el('span', {}, `${Math.round(60000 / tm.ms)} bpm`) : null]);
+        return b;
+      }));
+    };
+    draw();
+    const close = () => ov.remove();
+    const sheet = el('div', { class: 'cv-sheet' }, [
+      el('div', { class: 'cv-head' }, [el('b', {}, 'Mute Groups / FX'), el('button', { class: 'cv-x', 'aria-label': 'Fechar', onclick: close }, '✕')]),
+      el('div', { class: 'qp-sec' }, 'Mute Groups — toque liga/desliga, segure para escolher os canais'), mg,
+      extra,
+      el('div', { class: 'qp-sec' }, 'FX Tap — toque no ritmo da música'), fx,
+      el('div', { class: 'qp-hint' }, 'No delay o toque ajusta o TIME; no reverb, o pré-delay (até 200 ms).'),
+    ]);
+    const ov = el('div', { class: 'cv-overlay', onclick: (e) => { if (e.target === ov) close(); } }, [sheet]);
+    document.body.append(ov);
   }
 
   // ---- Tap Tempo (delay no tempo da música) ----
