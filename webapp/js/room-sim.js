@@ -1,7 +1,6 @@
 // room-sim.js — a MESMA sala da Ponte, só que dentro do navegador.
 // Serve ao modo DEMO (um aparelho só, sem mesa e sem outros celulares): o
-// operador vê o código e alguns músicos de exemplo, e tudo responde igual ao
-// ao vivo. A interface não sabe a diferença — fala pelos mesmos eventos 'room'.
+// operador vê o código e tudo responde igual ao ao vivo. A interface não sabe a diferença — fala pelos mesmos eventos 'room'.
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function pick(n) { let s = ''; for (let i = 0; i < n; i++) s += ALPHABET[Math.floor(Math.random() * ALPHABET.length)]; return s; }
@@ -21,11 +20,6 @@ export class RoomSim {
     this.history = [];
     this._seq = 0; this._mseq = 0;
     this.me = null; // id do músico "deste" aparelho (quando entra no demo)
-    if (demo) {
-      // dois músicos de exemplo para a tela do operador não ficar vazia
-      this._add('Voz', 1, true);
-      this._add('Guitarra', 2, true);
-    }
   }
 
   _add(name, fone, approved) {

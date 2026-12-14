@@ -624,7 +624,6 @@ select.field{appearance:none;-webkit-appearance:none;background-image:none}
 }
 
 /* selo de versão */
-.build-tag{text-align:center;color:var(--muted2);font-size:12px;opacity:.8;margin-top:4px}
 
 /* ====================== Tela inicial (design MixingTech) ====================== */
 .home,.op-home{
@@ -692,7 +691,6 @@ select.field{appearance:none;-webkit-appearance:none;background-image:none}
 .hf-name{font-family:var(--font-display);font-weight:700;font-size:15px;color:var(--h-txt)}
 .hf-tag{font-size:12.5px;color:var(--h-muted);display:flex;align-items:center;gap:3px;flex-wrap:wrap}
 .hf-tag .hf-heart{display:inline-flex;color:var(--red)}
-.home .build-tag{color:var(--h-muted);opacity:.65;margin-top:2px}
 
 /* ====================== v30 — identidade em todas as telas ====================== */
 /* larguras das telas de marca */
@@ -715,7 +713,6 @@ select.field{appearance:none;-webkit-appearance:none;background-image:none}
 .ops-item:hover{background:color-mix(in srgb,var(--h-accent) 10%,transparent);color:var(--h-txt)}
 .ops-item.active{background:color-mix(in srgb,var(--h-accent) 16%,transparent);color:var(--h-accent)}
 .ops-bottom{margin-top:auto;display:flex;flex-direction:column;gap:4px}
-.ops-bottom .build-tag{text-align:left;margin:6px 0 0;padding-left:12px}
 
 .op-body{position:relative;z-index:1;flex:1;min-width:0;overflow-y:auto;display:flex;flex-direction:column;gap:16px;
   padding:30px clamp(18px,4vw,40px) calc(28px + env(safe-area-inset-bottom))}
@@ -908,7 +905,6 @@ select.field{appearance:none;-webkit-appearance:none;background-image:none}
 @keyframes sp-r{0%,12%{transform:translateX(5px) rotateY(0)}30%{transform:translateX(9px) rotateZ(-55deg)}45%{transform:translateX(4px) rotateY(45deg) rotateZ(-110deg)}58%,82%{transform:translateX(17px) rotateY(180deg) rotateZ(0)}100%{transform:translateX(5px) rotateY(360deg)}}
 @keyframes sp-dot{0%,52%{opacity:0;transform:scale(0)}62%,80%{opacity:1;transform:scale(1)}90%,100%{opacity:0;transform:scale(0)}}
 @media (prefers-reduced-motion:reduce){.sp-load i,.sp-load b{animation-duration:6s}}
-.sp-ver{font-size:12px;color:var(--h-muted);opacity:.8}
 
 /* ===== Login do operador ===== */
 .pw-wrap{position:relative}
@@ -950,3 +946,13 @@ html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
 .home{overflow:hidden}
 .home-main{overflow-y:auto;min-height:0;overscroll-behavior:none;justify-content:flex-start}
 .home-main:not(.tall)>:first-child{margin-top:auto}.home-main:not(.tall)>:last-child{margin-bottom:auto}
+.acc-list{display:flex;flex-direction:column;gap:10px}
+.acc-load{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--h-muted);padding:30px 0}
+.acc-count{color:var(--h-muted);font-size:13px;font-weight:600}
+.acc-row{display:flex;align-items:center;gap:12px;padding:14px;border-radius:16px;background:var(--h-card);border:1px solid var(--h-card-br)}
+.acc-av{flex:none;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--h-accent);background:var(--h-chip)}
+.acc-txt{min-width:0;display:flex;flex-direction:column;gap:2px}
+.acc-txt b{color:var(--h-txt);font-size:15px}
+.acc-txt span{color:var(--h-muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-txt small{color:var(--h-muted);font-size:12px;opacity:.85}
+.acc-err{color:var(--h-muted);text-align:center}

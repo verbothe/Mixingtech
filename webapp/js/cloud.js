@@ -15,6 +15,15 @@ const set = (k, v) => { try { if (v == null) localStorage.removeItem(k); else lo
 export const Cloud = {
   on() { return !!(CLOUD_KEY && get(KC) && navigator.onLine !== false); },
   room() { return get(KR); },
+  /** Conta administradora? (o Supabase decide; aqui só guardamos a resposta para o menu) */
+  isAdmin() { return !!get('mt.cloud.admin'); },
+  async checkAdmin() { if (this.on()) { try { set('mt.cloud.admin', (await this.rpc('mt_is_admin')) === true); } catch (_) {} } },
+  async rpc(fn) {
+    const t = await this._token(); if (!t) throw new Error('sem conta');
+    const r = await fetch(`${BASE}/rest/v1/rpc/${fn}`, { method: 'POST', body: '{}', headers: { apikey: CLOUD_KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' } });
+    if (!r.ok) throw new Error('nuvem ' + r.status);
+    return r.json();
+  },
   /** Algo mudou aqui (cena, mix): marca a hora para ganhar da cópia da nuvem. */
   touched(room) { if (room !== undefined) set(KR, room); set(KL, Date.now()); },
 

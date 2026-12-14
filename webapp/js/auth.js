@@ -48,6 +48,7 @@ export function hashPw(pw, salt) {
 }
 
 const KA = 'mt.op.account', KS = 'mt.op.session';
+const CLOUD_KEYS = ['mt.op.cloud', 'mt.cloud.admin', 'mt.cloud.room', 'mt.cloud.localAt']; // ver cloud.js
 // Login com Google passa pelo Supabase Auth (precisa de internet só nessa hora).
 export const OAUTH_BASE = 'https://etbcvjcekcgcrabxmqkt.supabase.co';
 const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } };
@@ -74,7 +75,7 @@ export const Auth = {
     if (ok) set(KS, 1);
     return ok;
   },
-  logout() { set(KS, null); set('mt.op.cloud', null); },
+  logout() { set(KS, null); CLOUD_KEYS.forEach((k) => set(k, null)); },
   /** Abre o login do Google; a volta cai em finishOAuth(location.hash). */
   startOAuth(provider) {
     const back = location.origin + location.pathname;
@@ -101,5 +102,5 @@ export const Auth = {
     } catch (_) { return { error: 'Não deu para concluir o login.' }; }
   },
   /** "Esqueci a senha": sem internet não há e-mail; apaga a conta deste aparelho. */
-  forget() { set(KS, null); set(KA, null); set('mt.op.cloud', null); },
+  forget() { set(KS, null); set(KA, null); CLOUD_KEYS.forEach((k) => set(k, null)); },
 };

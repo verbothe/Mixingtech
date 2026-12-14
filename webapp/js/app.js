@@ -11,7 +11,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v45 · 2026-12-14';
+export const APP_VERSION = 'v46 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -126,11 +126,31 @@ class App {
         if (Array.isArray(d.scenes)) localStorage.setItem(Scenes._k, JSON.stringify(d.scenes));
         if (Array.isArray(d.customView)) localStorage.setItem(CustomView._k, JSON.stringify(d.customView));
       } catch (_) {}
-    }).then((r) => { if (r === 'pulled') { this._toast('Cenas e mixes da sua conta carregadas'); this._sendBackup(); } })
+    }).then((r) => { if (r === 'pulled') { this._toast('Cenas e mixes da sua conta carregadas'); this._sendBackup(); } return Cloud.checkAdmin(); })
       .catch(() => {}); // sem rede ou nuvem fora: tenta de novo na próxima mudança ou quando a internet voltar
   }
   /** Devolve à Ponte os músicos e mixes guardados na conta (ela só acrescenta o que falta). */
   _sendBackup() { const r = Cloud.room(); if (r && this.mode === 'live' && this._inRoom) this._roomSend({ t: 'backup.put', data: r }); }
+
+  /** Acessos: quem entrou com o Google. Só aparece para a conta marcada como administradora no Supabase. */
+  _showAccess() {
+    this._reshow = () => this._showAccess();
+    const list = el('div', { class: 'acc-list' }, [el('div', { class: 'acc-load' }, [mtLoader(), el('span', {}, 'Carregando acessos…')])]);
+    this._brandScreen([
+      el('div', { class: 'join-top' }, [el('button', { class: 'brand-back icon', 'aria-label': 'Voltar', html: iconArrow(), onclick: () => this._showConnect() }), el('div', { class: 'join-ttl' }, 'Acessos')]),
+      el('header', { class: 'home-head' }, [el('h1', { class: 'home-h1' }, 'Quem entrou no app'), el('p', { class: 'home-sub' }, 'Contas que entraram com o Google. Só você vê esta tela.')]),
+      list,
+    ], { tall: true });
+    const when = (t) => (t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+    Cloud.rpc('mt_access_list').then((rows) => {
+      if (!list.isConnected) return;
+      list.innerHTML = '';
+      list.append(el('div', { class: 'acc-count' }, `${rows.length} ${rows.length === 1 ? 'conta' : 'contas'}`), ...rows.map((u) => el('div', { class: 'acc-row' }, [
+        el('div', { class: 'acc-av' }, String(u.name || u.email || '?').trim().charAt(0).toUpperCase()),
+        el('div', { class: 'acc-txt' }, [el('b', {}, u.name || u.email || '—'), el('span', {}, u.email || ''), el('small', {}, `Último acesso: ${when(u.last_sign_in_at)} · conta desde ${when(u.created_at).slice(0, 8)}`)]),
+      ])));
+    }).catch(() => { if (list.isConnected) { list.innerHTML = ''; list.append(el('p', { class: 'acc-err' }, 'Não deu para carregar os acessos. Confira a internet e tente de novo.')); } });
+  }
 
   /** Tela de carregamento (marca + barra). Só segue se ninguém navegou antes. */
   _loading(text, next, ms) {
@@ -140,7 +160,6 @@ class App {
       brandMark(),
       mtLoader(),
       el('div', { class: 'sp-lbl' }, text),
-      el('div', { class: 'sp-ver' }, `Versão ${APP_VERSION}`),
     ])]);
     setTimeout(() => { if (this._loadId === id) next(); }, ms);
   }
@@ -203,7 +222,6 @@ class App {
           : 'Entre com seu e-mail e senha pra continuar.'),
       ]),
       form, ...oauth, swap,
-      el('div', { class: 'build-tag' }, APP_VERSION),
     ], { tall: true });
   }
 
@@ -251,7 +269,7 @@ class App {
     const side = el('aside', { class: 'ops-side' }, [
       brandMark(),
       nav,
-      el('div', { class: 'ops-bottom' }, [navItem(false, iconGear(), 'Configurações', () => this._settingsSheet()), themeBtn, el('div', { class: 'build-tag' }, APP_VERSION)]),
+      el('div', { class: 'ops-bottom' }, [navItem(false, iconGear(), 'Configurações', () => this._settingsSheet()), themeBtn]),
     ]);
 
     // topo só no celular (marca + tema)
@@ -328,10 +346,12 @@ class App {
       if (!confirm('Sair da sua conta? Para entrar de novo, use o seu e-mail e senha.')) return;
       close(); Auth.logout(); this._showLogin('login');
     } }, [el('span', {}, 'Sair da conta' + (acc ? ` (${acc.email})` : ''))]);
+    const accessRow = Cloud.isAdmin() ? el('button', { class: 'rm-act', onclick: () => { close(); this._showAccess(); } }, [el('span', {}, 'Acessos')]) : null;
     const menu = el('div', { class: 'room-menu' }, [
       el('div', { class: 'rm-title' }, 'Configurações'),
       themeRow,
       modeRow,
+      accessRow,
       acc ? outRow : null,
       el('div', { class: 'rm-sep' }),
       el('div', { class: 'rm-note' }, `MixingTech · ${APP_VERSION}`),
@@ -363,7 +383,6 @@ class App {
         liveBtn,
       ]),
       el('button', { class: 'brand-back', onclick: () => this._showConnect() }, [el('span', { class: 'bk', html: iconArrow() }), 'Voltar']),
-      el('div', { class: 'build-tag' }, APP_VERSION),
     ]);
   }
 
@@ -411,7 +430,6 @@ class App {
       brandMark(),
       el('header', { class: 'home-head' }, [el('h1', { class: 'home-h1' }, 'Como você quer usar o MixingTech?'), el('p', { class: 'home-sub' }, 'Dá para trocar depois, em Configurações.')]),
       opCard, monCard,
-      el('div', { class: 'build-tag' }, APP_VERSION),
     ], { tall: true });
   }
 
@@ -647,9 +665,9 @@ class App {
     ]);
 
     const stateCard = el('div', { class: 'state-card ' + (r.paused ? 'paused' : (demo ? 'closed' : 'open')) }, [
-      el('b', {}, r.paused ? 'Monitor Pessoal pausado' : (demo ? 'Monitor Pessoal (demonstração)' : 'Monitor Pessoal aberto')),
+      el('b', {}, r.paused ? 'Monitor Pessoal pausado' : (demo ? 'Monitor Pessoal sem Ponte' : 'Monitor Pessoal aberto')),
       el('span', {}, r.paused ? 'Ninguém novo entra enquanto estiver pausado.'
-        : (demo ? 'Teste no próprio aparelho — os músicos de exemplo já estão nos fones.'
+        : (demo ? 'Os músicos só entram com a Ponte ligada no computador da mesa. Ligue a Ponte e conecte para usar.'
           : 'Os músicos entram no app deles e digitam o código acima.')),
     ]);
 
@@ -872,7 +890,6 @@ class App {
       el('div', { class: 'join-sec-lbl' }, 'Neste Wi-Fi'),
       scan,
       el('button', { class: 'brand-link center', onclick: () => this._showJoin(host) }, 'Não achou a mesa? Digitar o endereço'),
-      el('div', { class: 'build-tag' }, APP_VERSION),
     ], { tall: true });
   }
 
@@ -901,7 +918,6 @@ class App {
         el('label', {}, ['Seu nome', name, el('span', { class: 'lbl-hint' }, 'É assim que o operador vê você.')]),
         cont,
       ]),
-      el('div', { class: 'build-tag' }, APP_VERSION),
     ], { tall: true });
   }
 
@@ -990,7 +1006,6 @@ class App {
       el('div', { class: 'join-top' }, [el('button', { class: 'brand-back icon', 'aria-label': 'Sair', html: iconArrow(), onclick: () => this._leaveRoom() }), el('div', { class: 'join-ttl' }, 'Monitor Pessoal')]),
       el('header', { class: 'home-head' }, [el('h1', { class: 'home-h1' }, 'Qual é o seu fone?'), el('p', { class: 'home-sub' }, 'Toque no fone que é o seu.')]),
       grid,
-      el('div', { class: 'build-tag' }, APP_VERSION),
     ], { tall: true });
   }
 
