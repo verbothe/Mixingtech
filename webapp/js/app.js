@@ -10,13 +10,16 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v37 · 2026-12-14';
+export const APP_VERSION = 'v38 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
    do app no window.innerHeight o app preenche exatamente a tela. */
 function setAppVH() {
-  const h = window.innerHeight;
+  let h = window.innerHeight;
+  // iPhone com o app instalado: innerHeight vem sem a barra de status e sobra
+  // uma faixa preta embaixo; a tela inteira é a altura real (screen não gira).
+  if (navigator.standalone) h = Math.max(h, matchMedia('(orientation: landscape)').matches ? screen.width : screen.height);
   if (h) document.documentElement.style.setProperty('--vh', h + 'px');
 }
 setAppVH();
@@ -98,7 +101,11 @@ class App {
     this._installEvent = null;
     this._status = { connected: false };
     this._listenInstall();
-    this._loading('Carregando…', () => this._showRole(), 1500);
+    const back = Auth.finishOAuth(location.hash); // volta do login Google/Apple
+    if (!back) return this._loading('Carregando…', () => this._showRole(), 1500);
+    history.replaceState(null, '', location.pathname + location.search);
+    if (back.ok) return this._loading('Carregando sua conta…', () => this._showConnect(), 700);
+    this._showLogin('login'); this._toast(back.error);
   }
 
   /** Tela de carregamento (marca + barra). Só segue se ninguém navegou antes. */
@@ -146,6 +153,14 @@ class App {
     forgot.addEventListener('click', () => {
       if (confirm('Sem internet não dá para mandar e-mail. Apagar a conta deste aparelho e criar outra?\nSuas cenas e mixes continuam salvas.')) { Auth.forget(); this._showLogin('create'); }
     });
+    const social = (provider) => () => navigator.onLine === false
+      ? this._toast('Entrar com Apple ou Google precisa de internet. Use e-mail e senha.')
+      : Auth.startOAuth(provider);
+    const oauth = [
+      el('div', { class: 'oauth-sep' }, 'ou'),
+      el('button', { class: 'oauth-btn apple', type: 'button', onclick: social('apple') }, [el('span', { html: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1ZM13.9 5c.7-.9 1.2-2.1 1.1-3.3-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.2 1.1.1 2.3-.6 3-1.5Z"/></svg>' }), 'Continuar com Apple']),
+      el('button', { class: 'oauth-btn google', type: 'button', onclick: social('google') }, [el('span', { html: '<svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.6 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2-1.9 3.3-4.7 3.3-8.1Z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.3V7.1H2.1a11 11 0 0 0 0 9.9l3.7-2.8Z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4Z"/></svg>' }), 'Continuar com Google']),
+    ];
     const swap = el('p', { class: 'login-swap' }, create
       ? ['Já tem conta? ', el('button', { class: 'brand-link', onclick: () => this._showLogin('login') }, 'Entrar')]
       : ['Ainda não tem conta? ', el('button', { class: 'brand-link', onclick: () => this._showLogin('create') }, 'Criar conta')]);
@@ -165,7 +180,7 @@ class App {
           ? (acc ? 'Isso substitui a conta salva neste aparelho.' : 'Fica salva só neste aparelho — funciona sem internet.')
           : 'Entre com seu e-mail e senha pra continuar.'),
       ]),
-      form, swap,
+      form, ...oauth, swap,
       el('div', { class: 'build-tag' }, APP_VERSION),
     ], { tall: true });
   }
@@ -266,7 +281,7 @@ class App {
     const lbl = btn && (btn.querySelector('.lbl') || btn.querySelector('.bc-title'));
     const orig = lbl ? lbl.textContent : '';
     if (btn) { btn.classList.add('searching'); btn.disabled = true; if (lbl) lbl.textContent = 'Procurando mesa…'; }
-    let done = false, ws;
+    let done = false, ws; const t0 = Date.now();
     const finish = (ok) => {
       if (done) return; done = true;
       if (btn) { btn.classList.remove('searching'); btn.disabled = false; if (lbl) lbl.textContent = orig || 'Procurar de novo'; }
@@ -276,7 +291,7 @@ class App {
     try {
       ws = new WebSocket(`ws://${host}:${port}`);
       ws.onopen = () => finish(true);
-      ws.onerror = () => finish(false);
+      ws.onerror = () => setTimeout(() => finish(false), Math.max(0, 1500 - (Date.now() - t0))); // deixa ver a busca
       setTimeout(() => finish(false), 3000);
     } catch (_) { finish(false); }
   }
@@ -805,8 +820,9 @@ class App {
     this._reshow = () => this._showJoinScan();
     const { host, port } = this._bridgeHostPort();
     const scan = el('div', { class: 'join-scan' });
-    const scanning = () => { scan.innerHTML = ''; scan.className = 'join-scan'; scan.append(el('div', { class: 'js-ic spin', html: iconRefresh() }), el('b', {}, 'Procurando mesas neste Wi-Fi…'), el('span', {}, 'Leva poucos segundos.')); };
-    const empty = () => { scan.innerHTML = ''; scan.className = 'join-scan'; scan.append(el('div', { class: 'js-ic', html: iconSearch() }), el('b', {}, 'Nenhuma mesa encontrada'), el('span', {}, 'Digite o endereço do operador abaixo.')); };
+    const scanning = () => { scan.innerHTML = ''; scan.className = 'join-scan'; scan.append(el('div', { class: 'js-radar' }, [el('span'), el('span'), el('div', { class: 'js-ic spin', html: iconRefresh() })]), el('b', {}, 'Procurando mesas neste Wi-Fi…'), el('span', {}, 'Leva poucos segundos.')); };
+    const empty = () => { scan.innerHTML = ''; scan.className = 'join-scan'; scan.append(el('div', { class: 'js-ic', html: iconSearch() }), el('b', {}, 'Nenhuma mesa encontrada'), el('span', {}, 'Digite o endereço do operador abaixo.'),
+      el('button', { class: 'op-find-btn js-retry', onclick: run }, [el('span', { class: 'lbl' }, 'Procurar de novo'), el('span', { class: 'spin', html: iconRefresh() })])); };
     const found = () => {
       scan.innerHTML = ''; scan.className = 'join-scan found';
       const b = el('button', { class: 'js-found', onclick: () => this._showJoin(host) }, [
@@ -816,8 +832,12 @@ class App {
       ]);
       scan.append(b);
     };
-    scanning();
-    this._probe(host, port, (ok) => { ok ? found() : empty(); });
+    // mostra a busca por pelo menos ~2,5 s: sem a Ponte por perto ela falha na hora
+    const run = () => {
+      scanning(); const t0 = Date.now();
+      this._probe(host, port, (ok) => setTimeout(() => { if (scan.isConnected) (ok ? found() : empty()); }, Math.max(0, 2600 - (Date.now() - t0))));
+    };
+    run();
     this._brandScreen([
       el('div', { class: 'join-top' }, [el('button', { class: 'brand-back icon', 'aria-label': 'Voltar', html: iconArrow(), onclick: () => this._showRole() }), el('div', { class: 'join-ttl' }, 'Monitor Pessoal')]),
       el('header', { class: 'home-head' }, [el('h1', { class: 'home-h1' }, 'Em qual mesa você vai tocar?'), el('p', { class: 'home-sub' }, 'Mostramos as mesas deste Wi-Fi. Nas que você já usou, você entra direto no seu fone.')]),

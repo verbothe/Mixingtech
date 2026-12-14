@@ -918,3 +918,19 @@ select.field{appearance:none;-webkit-appearance:none;background-image:none}
 .rm-act.danger{color:var(--red)}
 .opm-acts{display:flex;gap:8px;align-items:center}
 .op-mtop .opm-acts .home-toggle{position:static}
+/* atrás das telas da marca, o fundo da página acompanha o tema (nada de faixa preta) */
+html:has(.home,.op-home){background:#091226}
+html[data-theme="light"]:has(.home,.op-home){background:#eef2fb}
+/* busca da mesa: radar pulsando + ícone girando */
+.join-scan .js-radar{position:relative;width:46px;height:46px;margin-bottom:4px;display:flex;align-items:center;justify-content:center}
+.join-scan .js-radar>span{position:absolute;inset:0;border-radius:50%;border:2px solid var(--h-accent);opacity:0;animation:js-ping 1.8s ease-out infinite}
+.join-scan .js-radar>span+span{animation-delay:.9s}
+.join-scan .js-radar .js-ic{margin:0;position:relative;color:var(--h-accent);background:color-mix(in srgb,var(--h-accent) 16%,var(--h-soft))}
+@keyframes js-ping{0%{transform:scale(.85);opacity:.75}100%{transform:scale(2.2);opacity:0}}
+.join-scan .js-retry{margin-top:12px}
+.oauth-sep{display:flex;align-items:center;gap:12px;margin:18px 0 12px;color:var(--h-muted,#8a96b3);font-size:13px}
+.oauth-sep::before,.oauth-sep::after{content:"";flex:1;height:1px;background:currentColor;opacity:.3}
+.oauth-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:48px;margin-bottom:10px;border-radius:12px;font:600 15px/1 inherit;font-family:inherit;cursor:pointer;border:1px solid transparent}
+.oauth-btn span{display:flex;width:20px;height:20px}.oauth-btn svg{width:100%;height:100%}
+.oauth-btn.apple{background:#000;color:#fff;border-color:#2a2f3a}
+.oauth-btn.google{background:#fff;color:#1f1f1f;border-color:#dadce0}

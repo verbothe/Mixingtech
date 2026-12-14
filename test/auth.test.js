@@ -33,3 +33,17 @@ test('criar conta, entrar, sair, esquecer', async () => {
   Auth.forget();
   assert.strictEqual(Auth.account(), null);
 });
+
+test('volta do login Google/Apple abre a sessão', async () => {
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+  const { Auth } = await load();
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const tok = `${b64({ alg: 'HS256' })}.${b64({ email: 'Zé@Igreja.com', user_metadata: { full_name: 'José Ação' }, app_metadata: { provider: 'google' } })}.sig`;
+  assert.strictEqual(Auth.finishOAuth(''), null);
+  assert.strictEqual(Auth.finishOAuth('#x=1'), null);
+  assert.deepStrictEqual(Auth.finishOAuth('#error=access_denied&error_description=Cancelado'), { error: 'Cancelado' });
+  assert.ok(Auth.finishOAuth(`#access_token=${tok}&token_type=bearer`).ok);
+  assert.deepStrictEqual(Auth.session(), { name: 'José Ação', email: 'zé@igreja.com' });
+  assert.ok(Auth.finishOAuth('#access_token=lixo').error);
+});

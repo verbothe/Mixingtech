@@ -48,6 +48,8 @@ export function hashPw(pw, salt) {
 }
 
 const KA = 'mt.op.account', KS = 'mt.op.session';
+// Login com Google/Apple passa pelo Supabase Auth (precisa de internet só nessa hora).
+export const OAUTH_BASE = 'https://lnbunuppttmcrqhxalpp.supabase.co';
 const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } };
 const set = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
 const norm = (e) => String(e || '').trim().toLowerCase();
@@ -73,6 +75,29 @@ export const Auth = {
     return ok;
   },
   logout() { set(KS, null); },
+  /** Abre o login do Google ou da Apple; a volta cai em finishOAuth(location.hash). */
+  startOAuth(provider) {
+    const back = location.origin + location.pathname;
+    location.assign(`${OAUTH_BASE}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(back)}`);
+  },
+  /** Lê a volta do login social. null = não é volta de login; {error} = falhou; {ok} = entrou. */
+  finishOAuth(hash) {
+    const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+    if (q.get('error')) return { error: q.get('error_description') || q.get('error') };
+    const tok = q.get('access_token'); if (!tok) return null;
+    try {
+      // shortcut: assinatura do token não é verificada aqui; só libera o modo operador
+      // deste aparelho (que uma conta local também libera), troque se a conta guardar dados na nuvem.
+      const b64 = tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const p = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64 + '==='.slice((b64.length + 3) % 4)), (c) => c.charCodeAt(0))));
+      const md = p.user_metadata || {};
+      const email = norm(p.email || md.email);
+      if (!email) return { error: 'Não recebemos o seu e-mail.' };
+      set(KA, { name: String(md.full_name || md.name || email.split('@')[0]).trim(), email, provider: (p.app_metadata || {}).provider || 'oauth' });
+      set(KS, 1);
+      return { ok: true };
+    } catch (_) { return { error: 'Não deu para concluir o login.' }; }
+  },
   /** "Esqueci a senha": sem internet não há e-mail; apaga a conta deste aparelho. */
   forget() { set(KS, null); set(KA, null); },
 };
