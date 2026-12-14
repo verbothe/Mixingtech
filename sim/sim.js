@@ -15,7 +15,7 @@
  *   node sim/sim.js [--port 10024] [--host 0.0.0.0]
  *
  * ATENÇÃO: metering sintético. O formato de blob de meters do X-Air real é
- * confirmado na mesa (ver docs/osc-map.md e o plano de validação).
+ * confirmado na mesa.
  */
 
 const dgram = require('dgram');

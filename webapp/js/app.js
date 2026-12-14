@@ -10,7 +10,7 @@ import { CHANNELS, pad2 } from './model.js';
 import { Auth } from './auth.js';
 
 const LS_KEY = 'xair.conn';
-export const APP_VERSION = 'v36 · 2026-12-14';
+export const APP_VERSION = 'v37 · 2026-12-14';
 
 /* Altura real da área visível (px). No iPhone, "100%"/"100dvh" às vezes não
    batem com o que aparece e sobra uma faixa preta embaixo. Travando a altura
@@ -52,16 +52,11 @@ const _stroke = (d, w) => `<svg viewBox="0 0 24 24" width="20" height="20" fill=
 const iconMoon = () => _stroke('M20.8 14a8.8 8.8 0 0 1-10.9-10.9A9 9 0 1 0 20.8 14Z');
 const iconSun = () => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/><circle cx="12" cy="12" r="4.4"/></svg>';
 const iconGlobe = () => _stroke('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z');
-const iconShield = () => _stroke('M12 22s7-3.5 7-9V6l-7-3-7 3v7c0 5.5 7 9 7 9zm-3-9 2 2 4-4');
 const iconMusic = () => _stroke('M9 18V5l11-3v13M9 18a3 2 0 1 1-6 0 3 2 0 0 1 6 0Zm11-3a3 2 0 1 1-6 0 3 2 0 0 1 6 0ZM9 9l11-3');
 const iconPlay = () => _stroke('M8 5.7v12.6a.7.7 0 0 0 1.1.6l10-6.3a.7.7 0 0 0 0-1.2l-10-6.3a.7.7 0 0 0-1.1.6z');
 const iconArrow = () => _stroke('M5 12h14m-6-6 6 6-6 6');
 const iconHome = () => _stroke('M3 11.5 12 4l9 7.5M5 10v10h5v-6h4v6h5V10');
 const iconHeart = () => '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 21 3.8 13A5.6 5.6 0 1 1 12 5.5a5.6 5.6 0 1 1 8.2 7.5Z"/></svg>';
-/** Ícone grande do cartão de acesso (operador = engrenagem+pessoa; músico = fone). */
-const accessIcon = (musician) => musician
-  ? '<svg viewBox="0 0 64 64" width="100%" height="100%" fill="currentColor"><path d="M9 34v-4a23 23 0 0 1 46 0v4h-6v-4a17 17 0 1 0-34 0v4Z"/><path d="M14 30h3v25h-3A11 11 0 0 1 3 44v-3a11 11 0 0 1 11-11Zm36 0h-3v25h3a11 11 0 0 0 11-11v-3a11 11 0 0 0-11-11Z"/><rect x="19" y="30" width="6" height="27" rx="3"/><rect x="39" y="30" width="6" height="27" rx="3"/></svg>'
-  : '<svg viewBox="0 0 64 64" width="100%" height="100%" fill="currentColor"><circle cx="29" cy="15" r="12"/><path d="M4 52a23 23 0 0 1 23-23h4c4 0 7 .8 10 2.2a18 18 0 0 0-8 24.8H9a5 5 0 0 1-5-4Z"/><path fill-rule="evenodd" d="m45 31 1-3h6l1 3 3 1 3-1 4 4-1 3 1 3 3 1v6l-3 1-1 3 1 3-4 4-3-1-3 1-1 3h-6l-1-3-3-1-3 1-4-4 1-3-1-3-3-1v-6l3-1 1-3-1-3 4-4 3 1Zm4 8a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z" transform="translate(4 4) scale(.88)"/></svg>';
 /** Marca MixingTech (logo + palavra + subtítulo). */
 function brandMark() {
   const n = el('div', { class: 'brand' });
@@ -225,7 +220,7 @@ class App {
     // topo só no celular (marca + tema)
     const mTop = el('div', { class: 'op-mtop' }, [brandMark(), el('div', { class: 'opm-acts' }, [
       el('button', { class: 'home-toggle', 'aria-label': 'Alternar tema', html: this._dark() ? iconSun() : iconMoon(), onclick: () => this._toggleTheme() }),
-      el('button', { class: 'home-toggle', 'aria-label': 'Configurações', html: iconGear(), onclick: () => this._settingsSheet() }),
+      el('button', { class: 'home-toggle', 'aria-label': 'Configurações', html: iconSliders(), onclick: () => this._settingsSheet() }),
     ])]);
 
     const head = el('header', { class: 'op-welcome' }, [
@@ -354,7 +349,7 @@ class App {
     this.source.connect();
   }
   // só o operador chega aqui (o modo já foi escolhido na entrada do app)
-  _start(mode, wsUrl) { this._ensureSource(mode, wsUrl); this._enter('operator'); }
+  _start(mode, wsUrl) { this._ensureSource(mode, wsUrl); this._enter(); }
 
   /* ---------------- Entrada: escolher o modo ---------------- */
   _showRole() {
@@ -383,13 +378,7 @@ class App {
     ], { tall: true });
   }
 
-  _enter(role, bus) {
-    this.role = role;
-    this.monitorBus = bus || null;
-    if (role === 'monitor') this.monitor.lockBus(bus);
-    this._buildShell();
-    this._loop();
-  }
+  _enter() { this._buildShell(); this._loop(); }
 
   _buildShell() {
     this._inRoom = false;
@@ -399,15 +388,12 @@ class App {
 
     // navegação no TOPO (sem barra inferior): só ícones, perto da engrenagem
     this.navItems = {};
-    const navKids = [];
-    if (this.role === 'operator') {
-      navKids.push(this._navItem('mixer', iconMixer(), 'Mesa'));
-      navKids.push(this._navItem('scenes', iconScenes(), 'Cenas'));
-      navKids.push(this._navItem('monitor', iconHeadphone(), 'Meu Fone'));
-    } else {
-      navKids.push(this._navItem('monitor', iconHeadphone(), 'Meu Fone'));
-    }
-    navKids.push(this._navItem('config', iconGear(), 'Config'));
+    const navKids = [
+      this._navItem('mixer', iconMixer(), 'Mesa'),
+      this._navItem('scenes', iconScenes(), 'Cenas'),
+      this._navItem('monitor', iconHeadphone(), 'Meu Fone'),
+      this._navItem('config', iconGear(), 'Config'),
+    ];
     const topnav = el('div', { class: 'topnav' }, navKids);
     const topbar = el('div', { class: 'topbar' }, [axLogo(), this.statusWrap, topnav]);
 
@@ -416,7 +402,7 @@ class App {
     this.mainCol = el('div', { class: 'main-col' }, [topbar, this.viewHost]);
     this.root.innerHTML = '';
     this.root.append(el('div', { class: 'app-shell' }, [this.mainCol]));
-    this._setView(this.role === 'operator' ? 'mixer' : 'monitor');
+    this._setView('mixer');
   }
 
   _navItem(key, iconHtml, label) {
@@ -446,7 +432,6 @@ class App {
 
   _activeView() { return this.view === 'mixer' ? this.mixer : this.view === 'monitor' ? this.monitor : null; }
 
-  _isWide() { return window.matchMedia('(min-width:900px)').matches; }
 
   _openDetail(c) {
     // evita reabertura imediata pelo toque que acabou de fechar o canal (iOS)
@@ -737,57 +722,6 @@ class App {
   /* ---------- OPERADOR: cadastro de músicos (códigos individuais) ---------- */
   _rosterSend(obj) { if (this.source && this.source.sendRoom) this.source.sendRoom(obj); }
 
-  _rosterBody() {
-    const ro = this._roster || { musicians: [], history: [], buses: this._roomBuses() };
-    const wrap = el('div', { class: 'roster' });
-
-    const add = el('button', { class: 'btn primary', onclick: () => this._addMusicianSheet() }, '+ Adicionar músico');
-    wrap.append(add);
-    wrap.append(el('div', { class: 'room-info' }, [
-      el('span', { class: 'ri-ic', html: iconLock() }),
-      el('span', {}, 'Cada músico tem um código próprio, com um fone fixo. O código só aparece uma vez — copie e passe para ele.'),
-    ]));
-
-    if (!ro.musicians.length) {
-      wrap.append(el('div', { class: 'room-empty' }, [
-        el('div', { class: 'ic-badge', html: iconHeadphone() }),
-        el('b', {}, 'Nenhum músico cadastrado'),
-        el('span', {}, 'Adicione os músicos da banda e gere um código para cada um.'),
-      ]));
-      return wrap;
-    }
-
-    const list = el('div', { class: 'fone-list' });
-    for (const m of ro.musicians) {
-      const busTxt = m.bus ? `AUX ${m.bus}` : 'sem fone';
-      const st = m.status === 'blocked' ? 'Bloqueado' : (m.online ? 'No ar' : 'Offline');
-      const menu = el('button', { class: 'fone-lock', html: iconSliders(), 'aria-label': 'Ações' });
-      menu.addEventListener('click', (e) => { e.stopPropagation(); this._musicianMenu(m); });
-      list.append(el('div', { class: 'fone-row' + (m.status === 'blocked' ? ' locked' : '') }, [
-        el('div', { class: 'fone-av' + (m.online ? ' on' : ''), html: iconHeadphone() }),
-        el('div', { class: 'fone-txt' }, [
-          el('div', { class: 'fone-line' }, [
-            el('span', { class: 'aux-badge' }, [el('span', { class: 'ab-dot' }), busTxt]),
-            el('span', { class: 'fone-name' }, m.name + (m.instrument ? ` · ${m.instrument}` : '')),
-          ]),
-          el('span', { class: 'fone-status' }, st),
-        ]),
-        menu,
-      ]));
-    }
-    wrap.append(list);
-
-    if (ro.history && ro.history.length) {
-      const hist = el('div', { class: 'roster-hist' }, [el('div', { class: 'rh-lbl' }, 'Histórico de acesso')]);
-      for (const h of ro.history.slice(0, 12)) {
-        const when = new Date(h.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        const ev = { create: 'cadastrado', join: 'entrou', renew: 'código novo', block: 'bloqueado', unblock: 'liberado', remove: 'removido', revoke: 'sessão encerrada', update: 'editado' }[h.event] || h.event;
-        hist.append(el('div', { class: 'rh-row' }, [el('span', { class: 'rh-t' }, when), el('span', {}, `${h.name || '—'} · ${ev}`)]));
-      }
-      wrap.append(hist);
-    }
-    return wrap;
-  }
 
   _addMusicianSheet() {
     const buses = this._roomBuses();

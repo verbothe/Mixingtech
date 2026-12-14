@@ -24,13 +24,7 @@ const MT_MARK = '<svg class="mt-mark" viewBox="0 0 106 116" fill="none">'
   + '<circle cx="54" cy="113" r="5" fill="currentColor"/></svg>';
 const _si = (d, w) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const NAV_ICONS = {
-  home: _si('<path d="M3 11.4 12 4l9 7.4M5 10v10h5v-6h4v6h5V10"/>'),
-  mixer: _si('<line x1="6" y1="4" x2="6" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/><circle cx="6" cy="9" r="2.1"/><circle cx="12" cy="15" r="2.1"/><circle cx="18" cy="7" r="2.1"/>'),
-  sends: _si('<path d="M4 12h12m0 0-4-4m4 4-4 4M20 5v14"/>'),
-  groups: _si('<rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
-  routing: _si('<circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="12" r="2"/><path d="M7 6h5a5 5 0 0 1 5 5M7 18h5a5 5 0 0 0 5-5"/>'),
   scenes: _si('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/>'),
-  studio: _si('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.4"/><path d="M12 4v2m0 12v2m8-8h-2M6 12H4"/>'),
   gear: _si('<circle cx="12" cy="12" r="3.1"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
 };
 

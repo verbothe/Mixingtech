@@ -98,10 +98,7 @@ mix-monitor-xair/
 ├── bridge/            Ponte Node: UDP↔WebSocket + HTTP (ws-server.js sem deps)
 ├── sim/               Simulador de mesa (UDP) para a ponte --offline
 ├── shared/            Codec OSC e modelo da mesa (lado Node)
-├── test/              Testes (node --test): codec, simulador, ponte ao vivo
-├── tools/xair_spike.py  Teste de conexão direto na mesa real (Python puro)
-├── scripts/           Geração de ícones e QA com Playwright
-├── docs/              design.md (decisões) e osc-map.md (comandos OSC)
+├── test/              Testes (node --test): codec, simulador, ponte, sala, conta
 └── .github/workflows/pages.yml  Deploy automático no GitHub Pages
 ```
 
@@ -141,13 +138,9 @@ isso, o caminho mais simples é instalar o Node e usar `start-mesa.bat`.
 
 ## ✅ Validação com a mesa real
 
-Quando tiver a XR18 em mãos:
-```bash
-python3 tools/xair_spike.py 192.168.0.10   # prova conexão/leitura/escrita
-```
-Depois confira os endereços em `docs/osc-map.md` e ajuste, se preciso, o
-decodificador de meters (`bridge/bridge.js`) e os mapeamentos (`webapp/js/maps.js`).
-Detalhes em `docs/osc-map.md` (seção "Validação").
+Quando tiver a XR18 em mãos, rode `start-mesa.bat` (ou `npm start -- --mixer IP`)
+e confira faders, mutes e meters. Se algo não bater, ajuste o decodificador de
+meters (`bridge/bridge.js`) e os mapeamentos (`webapp/js/maps.js`).
 
 ---
 

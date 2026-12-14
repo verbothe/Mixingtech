@@ -8,9 +8,7 @@
     "offline": "node bridge/bridge.js --offline",
     "bridge": "node bridge/bridge.js",
     "sim": "node sim/sim.js",
-    "test": "node --test",
-    "icons": "node scripts/make-icons.js",
-    "qa": "node scripts/qa-offline.js"
+    "test": "node --test"
   },
   "bin": {
     "mix-monitor": "bridge/bridge.js"
@@ -18,7 +16,16 @@
   "engines": {
     "node": ">=18"
   },
-  "keywords": ["behringer", "x-air", "xr18", "osc", "mixer", "pwa", "in-ear", "monitor"],
+  "keywords": [
+    "behringer",
+    "x-air",
+    "xr18",
+    "osc",
+    "mixer",
+    "pwa",
+    "in-ear",
+    "monitor"
+  ],
   "license": "MIT",
   "private": true,
   "devDependencies": {},

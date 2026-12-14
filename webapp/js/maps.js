@@ -11,16 +11,6 @@ export function faderToDb(f) {
   return f * 480 - 90;                      // ..0.0625  ->  -90..-60 dB
 }
 
-/** dB -> fader (0..1), inverso de faderToDb. */
-export function dbToFader(db) {
-  if (db <= -90) return 0;
-  if (db >= 10) return 1;
-  if (db >= -10) return (db + 30) / 40;
-  if (db >= -30) return (db + 50) / 80;
-  if (db >= -60) return (db + 70) / 160;
-  return (db + 90) / 480;
-}
-
 /** Formata dB para exibição. */
 export function fmtDb(f) {
   const db = faderToDb(f);
@@ -50,12 +40,6 @@ export function fmtPan(p) {
   return (v < 0 ? 'L' : 'R') + Math.abs(v);
 }
 
-/** Pico em 0..1 -> dB para o medidor. */
-export function meterDb(v) {
-  if (v <= 0) return -90;
-  return 20 * Math.log10(v);
-}
-
 /* =============================================================== *
  *  Conversões exatas do X-Air (iguais à biblioteca xair-api).
  *  lin: linear entre min..max;  log: logarítmica entre min..max.
@@ -64,17 +48,13 @@ export function meterDb(v) {
 export const linGet = (min, max, v) => min + (max - min) * v;
 export const linSet = (min, max, v) => (v - min) / (max - min);
 export const logGet = (min, max, v) => min * Math.exp(Math.log(max / min) * v);
-export const logSet = (min, max, v) => Math.log(v / min) / Math.log(max / min);
-const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 /* ---- Pré-amp ---- */
 // Ganho do head-amp: -12..+60 dB (linear)
 export const gainDb = (v) => linGet(-12, 60, v);
-export const dbToGain = (db) => clamp01(linSet(-12, 60, db));
 export const fmtGain = (v) => { const d = gainDb(v); return (d >= 0 ? '+' : '') + d.toFixed(1); };
 // Low-cut: 20..400 Hz (log)
 export const hpfHz = (v) => logGet(20, 400, v);
-export const hzToHpf = (hz) => clamp01(logSet(20, 400, hz));
 export const fmtHpf = (v) => Math.round(hpfHz(v)) + ' Hz';
 
 /* ---- Gate ---- */
@@ -98,5 +78,3 @@ export const mgainDb = (v) => linGet(0, 24, v);
 export const fmtMgain = (v) => '+' + mgainDb(v).toFixed(1);
 export const mixPct = (v) => linGet(0, 100, v);
 export const fmtMix = (v) => Math.round(mixPct(v)) + '%';
-export const kneeIdx = (v) => Math.round(linGet(0, 5, v));
-export const kneeToNorm = (k) => clamp01(linSet(0, 5, k));

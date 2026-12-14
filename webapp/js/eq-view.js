@@ -38,7 +38,6 @@ export class EqView {
   setRta(rta) { this.rta = rta; }
 
   markFeedback(hz) { this.feedbackHz = hz; this._fbUntil = Date.now() + 6000; this.draw(); }
-  clearFeedback() { this.feedbackHz = null; }
 
   /** Pico mais saliente do RTA (provável microfonia). Retorna {hz,strength} ou null. */
   findPeak() {

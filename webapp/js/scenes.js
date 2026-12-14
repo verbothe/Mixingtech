@@ -32,11 +32,6 @@ export const Scenes = {
     return this.list();
   },
 
-  rename(ts, name) {
-    const arr = this.list();
-    const s = arr.find((x) => x.ts === ts); if (s) s.name = name.slice(0, 40);
-    this._save(arr); return arr;
-  },
   remove(ts) { this._save(this.list().filter((s) => s.ts !== ts)); return this.list(); },
 
   /** Recupera: reenvia tudo por OSC e aplica na tela imediatamente. */
