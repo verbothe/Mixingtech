@@ -117,7 +117,7 @@ class Bridge {
     // HTTP estático + WebSocket
     this.http = http.createServer((req, res) => this._serveStatic(req, res));
     this.wss = ws.attach(this.http, (conn) => this._onWsConnection(conn));
-    await new Promise((r) => this.http.listen(this.opts.port, r));
+    await new Promise((r, j) => { this.http.once('error', j); this.http.listen(this.opts.port, r); }); // porta ocupada vira erro, não crash
 
     // Keep-alive /xremote enquanto houver cliente
     this._keepAlive = setInterval(() => this._renew(), XREMOTE_INTERVAL_MS);

@@ -1,0 +1,40 @@
+name: App de PC (Windows)
+
+# Gera MixingTech-PC.exe (portátil: não instala nada) e publica em Releases > "desktop":
+# https://github.com/verbothe/Mixingtech/releases/download/desktop/MixingTech-PC.exe
+on:
+  push:
+    branches: [main]
+    paths: ['webapp/**', 'bridge/**', 'shared/**', 'desktop/**', 'package*.json', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop
+  cancel-in-progress: true
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - name: Empacota
+        run: npx electron-builder --win portable --publish never 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Publica o .exe
+        run: |
+          gh release view desktop >/dev/null 2>&1 || gh release create desktop --title "App de PC (Windows)" --notes "Baixe MixingTech-PC.exe e dê dois cliques. Não precisa instalar."
+          gh release upload desktop dist/MixingTech-PC.exe --clobber
+      - name: Publica o log se falhar
+        if: failure()
+        run: |
+          gh release view desktop-log >/dev/null 2>&1 || gh release create desktop-log --prerelease --title "Log do build de PC" --notes "Diagnóstico"
+          gh release upload desktop-log build.log --clobber
